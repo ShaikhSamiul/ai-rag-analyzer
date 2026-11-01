@@ -11,3 +11,4 @@ __pycache__/
 .env
 temp_uploads/
 .DS_Store
+.taste-skill/

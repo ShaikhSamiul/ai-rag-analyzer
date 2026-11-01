@@ -10,7 +10,6 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_pinecone import PineconeVectorStore
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_core.prompts import PromptTemplate
-from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
 
 # Initialize environment variables
@@ -98,8 +97,8 @@ def chunk_text(raw_text: str) -> list:
     return text_splitter.create_documents([raw_text])
 
 def format_docs(docs) -> str:
-    """Helper function to format retrieved LangChain documents into a single string."""
-    return "\n\n".join(doc.page_content for doc in docs)
+    """Helper function to format retrieved LangChain documents with explicit index tags."""
+    return "\n\n".join(f"[Source {idx+1}]:\n{doc.page_content}" for idx, doc in enumerate(docs))
 
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...), session_id: str = Form(...)):
@@ -187,12 +186,15 @@ async def chat_with_document(request: ChatRequest):
         If you don't know the answer, just say that you don't know. 
         Keep the answer concise, informative, and professional.
         
+        Cite your facts using bracketed citation numbers like [1], [2], or [3] immediately after key statements corresponding to the numbered Sources provided below.
+        
         At the very end of your response, provide exactly two concise, relevant follow-up questions that the user might want to explore next based on this document context. Format them strictly like this:
         ---FOLLOW_UPS---
         - [First follow-up question]
         - [Second follow-up question]
         
-        Context: {context}
+        Context:
+        {context}
         
         Question: {question}
         

@@ -44,15 +44,20 @@ CORS_ORIGINS=https://ai-rag-analyzer.vercel.app,http://localhost:5173,http://127
 ## 4. Local Development
 
 ### 4.1 Activate Virtual Environment & Install
-```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\Activate.ps1
+```powershell
+cd backend
+# Activate virtual environment (PowerShell)
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
 ### 4.2 Run Server
-```bash
+```powershell
+# If virtual environment is activated:
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
+
+# OR direct invocation without activation (recommended on Windows):
+.\venv\Scripts\python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 ### 4.3 Interactive API Documentation

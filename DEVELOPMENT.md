@@ -59,8 +59,12 @@ CORS_ORIGINS=https://ai-rag-analyzer.vercel.app,http://localhost:5173,http://127
 ### 2.3 Run the Development Server
 Start the FastAPI server with live reloading:
 
-```bash
+```powershell
+# If your virtual environment is active:
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
+
+# OR direct invocation via venv Python (avoids PowerShell script execution restrictions):
+.\venv\Scripts\python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Verify the server is running:
