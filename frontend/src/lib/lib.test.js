@@ -140,7 +140,8 @@ test('finds the sentences that the saved answers cite on the pages of the sample
     return { ...await page.getTextContent(), viewport: page.getViewport({ scale: 1 }) };
   }));
 
-  for (const [question, { text, sources }] of Object.entries(JSON.parse(await read('./sample.json')))) {
+  const { overview, answers } = JSON.parse(await read('./sample.json'));
+  for (const [question, { text, sources }] of Object.entries({ 'At a glance': overview, ...answers })) {
     const cited = [...linkCitations(text).matchAll(/#cite-(\d+)-([a-z-]+)/g)]
       .flatMap(([, id, labels]) => labels.split('-').map((label) => `${id}${label}`));
     const saved = sources.flatMap(({ id, sentences }) => Object.keys(sentences).map((label) => `${id}${label}`));

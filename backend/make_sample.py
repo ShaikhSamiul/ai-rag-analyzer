@@ -4,8 +4,8 @@ sample, the prompts or the models:
 
     python make_sample.py
 
-It stores the sample in Pinecone under a permanent session, and saves the model's answers to a few
-questions for the frontend, which shows them without waiting for the server.
+It stores the sample in Pinecone under a permanent session, and saves the model's introduction and its answers
+to a few questions for the frontend, which shows them without waiting for the server.
 """
 import json
 import time
@@ -29,9 +29,8 @@ QUESTIONS = [
     "Can I bring my dog to work?",
 ]
 
-def store_sample() -> None:
+def store_sample(chunks: list) -> None:
     """Replaces the sample's text in Pinecone, and waits until it can be searched."""
-    chunks = main.chunk_pages(main.extract_pages_from_pdf(FRONTEND / "public" / "sample.pdf"))
     store = main.get_vectorstore(SESSION_ID)
     try:
         store.delete(delete_all=True)
@@ -41,19 +40,26 @@ def store_sample() -> None:
     while len(store.similarity_search("handbook", k=len(chunks) + 1)) != len(chunks):
         time.sleep(1)
 
-def answer(question: str) -> dict:
-    """Asks a question the way the API does, and keeps what the frontend shows."""
-    request = main.ChatRequest(question=question, session_id=SESSION_ID, whole_document=question == SUMMARY_QUESTION)
-    docs = main.retrieve_passages(request)
-    result = main.parse_answer("".join(main.stream_answer(request, docs)), docs)
+def keep(result: dict) -> dict:
+    """Leaves only what the frontend shows of an answer."""
     sources = [{key: value for key, value in source.items() if key != "metadata"} for source in result["sources"]]
     return {"text": result["answer"], "sources": sources}
 
+def answer(question: str) -> dict:
+    """Asks a question the way the API does."""
+    request = main.ChatRequest(question=question, session_id=SESSION_ID, whole_document=question == SUMMARY_QUESTION)
+    docs = main.retrieve_passages(request)
+    return keep(main.parse_answer("".join(main.stream_answer(request, docs)), docs))
+
 if __name__ == "__main__":
-    store_sample()
+    chunks = main.chunk_pages(main.extract_pages_from_pdf(FRONTEND / "public" / "sample.pdf"))
+    store_sample(chunks)
+    overview = keep(main.introduce_document(chunks))
+    print(overview["text"])
     answers = {}
     for question in [SUMMARY_QUESTION, *QUESTIONS]:
         answers[question] = answer(question)
         print(f"\n{question}\n{answers[question]['text']}")
     path = FRONTEND / "src" / "lib" / "sample.json"
-    path.write_text(json.dumps(answers, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    sample = {"overview": overview, "answers": answers}
+    path.write_text(json.dumps(sample, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

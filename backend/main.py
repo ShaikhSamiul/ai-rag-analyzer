@@ -331,19 +331,40 @@ def stream_answer(request: ChatRequest, docs: list) -> Iterator[str]:
         "question": request.question
     })
 
-def suggest_questions(raw_text: str) -> list[str]:
-    """Writes three questions worth asking about a document, based on how it starts."""
+def introduce_document(docs: list) -> dict:
+    """
+    Says what a document is, with its main facts and three questions worth asking. It has the form
+    of an answer, so every fact comes with the sentences that state it.
+    """
     prompt = PromptTemplate.from_template(
-        """Below is the start of a document. Write three questions that a reader of this document would want answered
-and that the text below answers. Each must be specific to it, about a different topic, and at most 10 words long.
-Do not ask for a summary. Write in the language of the document. Reply with one question per line and nothing else.
+        """Below is a document. Every line starts with its tag, like [1a] or [2c].
 
-Document:
-{text}"""
+{document}
+
+---
+
+Introduce this document to someone who has just opened it. Reply in the language of the document, in exactly this form:
+
+<what the document is and whom or what it is about, in one sentence of at most 20 words> [tag]
+
+- **<label>:** <fact> [tag]
+- **<label>:** <fact> [tag]
+- **<label>:** <fact> [tag]
+- **<label>:** <fact> [tag]
+- **<label>:** <fact> [tag]
+---FOLLOW_UPS---
+- <question>
+- <question>
+- <question>
+
+The sentence doesn't start with "This document".
+
+The five facts are the most useful ones of the whole document: what its readers look up first, such as the main amounts, dates, deadlines, limits or results. Prefer facts with figures. Each is about a different topic. A label has one to three words. A fact has at most 12 words, is not a full sentence, has no full stop, and copies numbers, names and dates exactly. After it come the tags of the lines that state it. Give fewer facts if the document doesn't have five.
+
+The three questions are what a reader would want to know next. The document answers them, they are specific to it, and they are about other topics than the facts. Each has at most 10 words. Do not ask for a summary."""
     )
     chain = prompt | llm | StrOutputParser()
-    lines = [line.strip().lstrip("-*•0123456789. ") for line in chain.invoke({"text": raw_text[:20000]}).splitlines()]
-    return [line for line in lines if line][:3]
+    return parse_answer(chain.invoke({"document": format_docs(docs)}), docs)
 
 def delete_old_sessions() -> None:
     """Deletes sessions past their lifetime, such as those of tabs that were closed."""
@@ -403,7 +424,7 @@ def parse_answer(raw_answer: str, docs: list) -> dict:
     return {
         "answer": answer.strip(),
         "sources": [make_source(idx, doc, labels[idx]) for idx, doc in enumerate(docs, start=1) if idx in labels],
-        "follow_ups": follow_ups[:2]
+        "follow_ups": follow_ups[:3]
     }
 
 # The endpoints below are plain functions, not async: they make blocking calls, and FastAPI
@@ -450,7 +471,7 @@ def upload_file(
         
         # Written while the vectors are being stored, so it adds little to the wait
         pool = ThreadPoolExecutor(max_workers=1)
-        suggestions = pool.submit(suggest_questions, "\n".join(pages))
+        introduction = pool.submit(introduce_document, document_chunks)
         pool.shutdown(wait=False)
 
         # Ingest into Pinecone under the unique session namespace
@@ -468,17 +489,19 @@ def upload_file(
                 print(f"WARNING: Could not remove temporary file {filepath}: {cleanup_err}")
     
     try:
-        questions = suggestions.result(timeout=5)
+        introduced = introduction.result(timeout=10)
+        overview, questions = {"text": introduced["answer"], "sources": introduced["sources"]}, introduced["follow_ups"]
     except Exception as e:
         # The document is ready without them, so the frontend falls back to general questions
-        print(f"WARNING: Could not suggest questions: {e!r}")
-        questions = []
+        print(f"WARNING: Could not introduce the document: {e!r}")
+        overview, questions = None, []
 
     background_tasks.add_task(delete_old_sessions)
     return {
         "message": "File successfully uploaded and processed.",
         "filename": file.filename,
         "total_chunks": len(document_chunks),
+        "overview": overview,
         "questions": questions
     }
     

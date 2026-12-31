@@ -11,7 +11,7 @@ const pdfUrl = (sessionId) => `/pdfs/${sessionId}`;
 /** The server reads the creation time from the id to delete old sessions. */
 export const createSessionId = () => `session-${Date.now()}-${crypto.randomUUID()}`;
 
-/** Returns { sessionId, name, questions, messages }, or null if there is none. */
+/** Returns { sessionId, name, overview, questions, messages }, or null if there is none. */
 export function loadSession() {
   try {
     return JSON.parse(sessionStorage.getItem(SESSION_KEY));

@@ -423,8 +423,50 @@ mark {
   padding-inline: 1.5rem;
 }
 
+/* What the PDF is, and its main facts: labels in one column, facts in the other */
+.overview {
+  --labels: 10.5rem;
+  padding-top: clamp(1.75rem, 6vh, 3.5rem);
+}
+
+.overview .answer-text > p:first-child {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.overview .answer-text ul {
+  margin-top: 1.4em;
+  padding: 0;
+  list-style: none;
+}
+
+.overview .answer-text li {
+  display: flow-root;
+  padding-left: var(--labels);
+}
+
+.overview li > strong:first-child {
+  float: left;
+  width: calc(var(--labels) - 1rem);
+  margin-left: calc(-1 * var(--labels));
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .starters {
   padding-block: clamp(2rem, 12vh, 7rem) 2rem;
+}
+
+.overview + .starters {
+  padding-top: 2.75rem;
+}
+
+.overview + .starters h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.375rem;
+  letter-spacing: normal;
 }
 
 .starters h2 {
@@ -434,7 +476,7 @@ mark {
 }
 
 .starters p {
-  margin: -0.75rem 0 1.25rem;
+  margin: -0.5rem 0 1rem;
   color: var(--muted);
 }
 
@@ -1011,6 +1053,14 @@ mark {
     padding-inline: 1.25rem;
   }
 
+  .overview {
+    --labels: 8rem;
+  }
+
+  .overview .answer-text > p:first-child {
+    font-size: 1.1875rem;
+  }
+
   .composer {
     padding-bottom: 0.85rem;
   }
@@ -1025,6 +1075,8 @@ mark {
 .sample,
 .sheet .error,
 .reading-lines,
+.overview .answer-text > p,
+.overview li,
 .starters h2,
 .starters p,
 .starters li,

@@ -16,7 +16,7 @@ const formatFileSize = (bytes) =>
  * Validates file type and size, then sends the document to the backend API straight away.
  *
  * @param {Object} props
- * @param {Function} props.onReady - Called with { sessionId, questions, file } once the PDF can be questioned.
+ * @param {Function} props.onReady - Called with { sessionId, overview, questions, file } once the PDF can be questioned.
  * @returns {JSX.Element} The rendered FileUpload component.
  */
 export default function FileUpload({ onReady }) {
@@ -50,8 +50,8 @@ export default function FileUpload({ onReady }) {
     setError(null);
     import('./PdfPages').catch(() => {}); // Have the page view ready when the chat opens
     try {
-      const { questions } = await uploadPdf(selected, sessionId);
-      if (currentUploadRef.current === sessionId) onReady({ sessionId, questions, file: selected });
+      const { overview, questions } = await uploadPdf(selected, sessionId);
+      if (currentUploadRef.current === sessionId) onReady({ sessionId, overview, questions, file: selected });
       else deleteSession(sessionId); // Cancelled, but the server finishes reading a PDF once it has started
     } catch (err) {
       console.error('Upload error:', err);

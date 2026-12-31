@@ -68,10 +68,11 @@ export function useSmoothText(text) {
 /**
  * Keeps a scrolling area at its end while the content grows, until the reader scrolls up.
  *
+ * @param {boolean} isActive - Whether there is a chat to follow. The start screen is read from the top.
  * @returns {{scrollRef, contentRef, isAway: boolean, follow: Function}} Refs for the scrolling
  *   area and its content, whether the end is out of view, and a function that returns to it.
  */
-export function useFollowScroll() {
+export function useFollowScroll(isActive) {
   const scrollRef = useRef(null);
   const contentRef = useRef(null);
   const followRef = useRef(null);
@@ -79,6 +80,10 @@ export function useFollowScroll() {
 
   useEffect(() => {
     const el = scrollRef.current;
+    if (!isActive) {
+      el.scrollTop = 0;
+      return;
+    }
     el.scrollTop = el.scrollHeight; // A chat restored after a reload opens at its end
     let isFollowing = true;
     let frame = null;
@@ -108,7 +113,6 @@ export function useFollowScroll() {
     };
     followRef.current = () => {
       isFollowing = true;
-      setIsAway(false);
       start();
     };
 
@@ -120,8 +124,13 @@ export function useFollowScroll() {
       observer.disconnect();
       el.removeEventListener('scroll', handleScroll);
       cancelAnimationFrame(frame);
+      followRef.current = null;
     };
-  }, []);
+  }, [isActive]);
 
-  return { scrollRef, contentRef, isAway, follow: () => followRef.current() };
+  const follow = () => {
+    setIsAway(false);
+    followRef.current?.();
+  };
+  return { scrollRef, contentRef, isAway: isActive && isAway, follow };
 }

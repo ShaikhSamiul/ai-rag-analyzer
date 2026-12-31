@@ -1,5 +1,6 @@
 // A PDF that visitors can try without having one of their own. The server keeps its text for good, and
-// backend/make_sample.py has saved answers to a few questions, which work even while the server is asleep.
+// backend/make_sample.py has saved its introduction and the answers to a few questions, which work even while
+// the server is asleep.
 export const SAMPLE_ID = 'session-sample';
 
 export async function fetchSample() {
@@ -8,10 +9,10 @@ export async function fetchSample() {
   return new File([await response.blob()], 'Quillfern staff handbook.pdf', { type: 'application/pdf' });
 }
 
-/** Resolves to the sample in the same form as an uploaded PDF: { sessionId, questions, file }. */
+/** Resolves to the sample in the same form as an uploaded PDF: { sessionId, overview, questions, file }. */
 export async function openSample() {
-  const [{ default: answers }, file] = await Promise.all([import('./sample.json'), fetchSample()]);
-  return { sessionId: SAMPLE_ID, questions: Object.keys(answers).slice(1, 5), file };
+  const [{ default: { overview, answers } }, file] = await Promise.all([import('./sample.json'), fetchSample()]);
+  return { sessionId: SAMPLE_ID, overview, questions: Object.keys(answers).slice(1, 5), file };
 }
 
 /**
@@ -21,7 +22,7 @@ export async function openSample() {
  * @param {string[]} asked - Questions that were asked before.
  */
 export async function savedAnswer(question, asked) {
-  const { default: answers } = await import('./sample.json');
+  const { default: { answers } } = await import('./sample.json');
   if (!answers[question]) return null;
   const others = Object.keys(answers).filter((other) => other !== question && !asked.includes(other));
   return { ...answers[question], followUps: others.slice(-2) };

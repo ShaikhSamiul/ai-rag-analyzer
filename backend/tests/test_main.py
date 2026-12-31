@@ -261,20 +261,28 @@ def test_sources_have_whole_page_numbers(client, monkeypatch):
     assert response.json()["sources"][1]["page"] is None
 
 
-def test_upload_suggests_questions(client, monkeypatch):
-    monkeypatch.setattr(main, "extract_pages_from_pdf", lambda path: ["Some text"])
-    use_llm(monkeypatch, "1. How long is the lease?\n\n- Who fixes leaks?\nIs there parking?\nToo many?")
-    assert upload(client).json()["questions"] == ["How long is the lease?", "Who fixes leaks?", "Is there parking?"]
+def test_upload_introduces_the_document(client, monkeypatch):
+    monkeypatch.setattr(main, "extract_pages_from_pdf", lambda path: ["Lease of flat 3B.\nThe rent is 1,200 euros."])
+    use_llm(monkeypatch, (
+        "A lease of flat 3B [1a]\n\n- **Rent:** 1,200 euros [1b]\n---FOLLOW_UPS---\n"
+        "1. How long is the lease?\n\n- Who fixes leaks?\nIs there parking\n- Too many?"
+    ))
+    body = upload(client).json()
+    assert body["overview"]["text"] == "A lease of flat 3B [1a]\n\n- **Rent:** 1,200 euros [1b]"
+    [source] = body["overview"]["sources"]
+    assert source["sentences"] == {"a": "Lease of flat 3B.", "b": "The rent is 1,200 euros."}
+    assert source["pages"] == [1]
+    assert body["questions"] == ["How long is the lease?", "Who fixes leaks?", "Is there parking?"]
 
 
-def test_upload_works_without_suggestions(client, monkeypatch):
-    def broken(text):
+def test_upload_works_without_an_introduction(client, monkeypatch):
+    def broken(docs):
         raise RuntimeError("quota")
     monkeypatch.setattr(main, "extract_pages_from_pdf", lambda path: ["Some text"])
-    monkeypatch.setattr(main, "suggest_questions", broken)
+    monkeypatch.setattr(main, "introduce_document", broken)
     response = upload(client)
     assert response.status_code == 200
-    assert response.json()["questions"] == []
+    assert (response.json()["overview"], response.json()["questions"]) == (None, [])
 
 
 def test_only_sessions_past_their_lifetime_are_deleted(monkeypatch):

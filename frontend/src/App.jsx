@@ -15,7 +15,7 @@ import { withTransition } from './lib/motion';
  * @returns {JSX.Element} The rendered App layout.
  */
 export default function App() {
-  // The PDF being discussed: { sessionId, name, questions }, or null before an upload
+  // The PDF being discussed: { sessionId, name, overview, questions }, or null before an upload
   const [pdf, setPdf] = useState(loadSession);
   // The PDF itself. Undefined while it is fetched after a reload, null if the browser no longer has it
   const [file, setFile] = useState();
@@ -27,8 +27,9 @@ export default function App() {
     removeOldPdfs();
   }, []);
 
-  const handleReady = ({ sessionId, questions, file: uploaded }) => {
-    const ready = { sessionId, questions, name: uploaded.name };
+  const handleReady = ({ file: uploaded, ...details }) => {
+    const { sessionId } = details;
+    const ready = { ...details, name: uploaded.name };
     saveSession({ ...ready, messages: [] });
     if (sessionId !== SAMPLE_ID) storePdf(sessionId, uploaded);
     withTransition(() => {
@@ -61,6 +62,7 @@ export default function App() {
         <ChatInterface
           sessionId={pdf.sessionId}
           pdfName={pdf.name}
+          overview={pdf.overview}
           questions={pdf.questions}
           file={file}
           onReupload={handleReupload}

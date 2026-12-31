@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import Answer from './Answer';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import Answer, { AnswerText } from './Answer';
 import PassagesPanel from './PassagesPanel';
 import QuestionEditor from './QuestionEditor';
 import { streamChat } from '../lib/api';
@@ -31,13 +31,14 @@ const isWideScreen = () => window.matchMedia('(min-width: 900px)').matches;
  * @param {Object} props
  * @param {string} props.sessionId - Active session ID matching the Pinecone namespace.
  * @param {string} props.pdfName - File name of the PDF being discussed.
+ * @param {{text: string, sources: Array}|null} [props.overview] - What this PDF is, with its main facts.
  * @param {string[]} [props.questions] - Questions suggested for this PDF.
  * @param {Blob|null} [props.file] - The PDF. Undefined while it loads, null if the browser no longer has it.
  * @param {Function} props.onReupload - Uploads the PDF again. Resolves to the new session ID.
  * @param {Function} props.onChangePdf - Leaves this PDF and returns to the upload screen.
  * @returns {JSX.Element} The rendered ChatInterface component.
  */
-export default function ChatInterface({ sessionId, pdfName, questions = [], file, onReupload, onChangePdf }) {
+export default function ChatInterface({ sessionId, pdfName, overview, questions = [], file, onReupload, onChangePdf }) {
   const [messages, setMessages] = useState(loadMessages);
   const [input, setInput] = useState('');
   const [isPanelOpen, setIsPanelOpen] = useState(isWideScreen);
@@ -46,7 +47,7 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
   const [pendingAction, setPendingAction] = useState(null); // 'clear' | 'change'
   const [isEditing, setIsEditing] = useState(false); // Whether the last question is being edited
 
-  const { scrollRef, contentRef, isAway, follow } = useFollowScroll();
+  const { scrollRef, contentRef, isAway, follow } = useFollowScroll(messages.length > 0);
   const textareaRef = useRef(null);
   const dialogRef = useRef(null);
   const controllerRef = useRef(null);
@@ -57,10 +58,16 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
   const lastMessage = messages.at(-1);
   const isAnswering = lastMessage?.status === 'streaming';
 
+  // The overview has the form of an answer, so its passages can be shown and exported like those of the others
+  const introduction = useMemo(() => (overview ? [
+    { id: 'overview-title', role: 'user', text: 'At a glance' },
+    { id: 'overview', role: 'ai', ...overview },
+  ] : []), [overview]);
+  const conversation = [...introduction, ...messages];
   const shownAnswer = selection
-    ? messages.find((message) => message.id === selection.messageId)
-    : messages.findLast((message) => message.sources?.length > 0);
-  const shownQuestion = messages[messages.indexOf(shownAnswer) - 1]?.text;
+    ? conversation.find((message) => message.id === selection.messageId)
+    : conversation.findLast((message) => message.sources?.length > 0);
+  const shownQuestion = conversation[conversation.indexOf(shownAnswer) - 1]?.text;
 
   // Stop any request in flight when leaving this PDF
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -232,7 +239,7 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
         <div className="topbar-actions">
           {messages.length > 0 && (
             <div className={`chat-actions ${isAnswering ? 'is-hidden' : ''}`} inert={isAnswering}>
-              <button type="button" className="text-button" onClick={() => downloadChat(messages, pdfName)}>Export chat</button>
+              <button type="button" className="text-button" onClick={() => downloadChat(conversation, pdfName)}>Export chat</button>
               <button type="button" className="text-button" onClick={() => requestAction('clear')}>Clear chat</button>
             </div>
           )}
@@ -243,6 +250,12 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
       <main className="conversation">
         <div className="conversation-scroll" ref={scrollRef}>
           <div className="column" ref={contentRef}>
+            {overview && (
+              <section className="overview" aria-label="At a glance">
+                <AnswerText messageId="overview" text={overview.text} onCite={handleCite} />
+              </section>
+            )}
+
             {messages.length === 0 && (
               <section className="starters">
                 <h2>What do you want to know?</h2>

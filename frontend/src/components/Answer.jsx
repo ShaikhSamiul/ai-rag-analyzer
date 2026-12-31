@@ -41,7 +41,7 @@ function CodeBlock({ node, children }) {
  * @param {string} props.text - Markdown text of the answer.
  * @param {Function} props.onCite - Called with (messageId, passageId, button, labels of the cited sentences).
  */
-const AnswerText = memo(function AnswerText({ messageId, text, onCite }) {
+export const AnswerText = memo(function AnswerText({ messageId, text, onCite }) {
   const components = useMemo(() => ({
     a: ({ href, children }) => {
       const [, passageId, labels] = href?.match(/^#cite-(\d+)((?:-[a-z]+)*)$/) ?? [];
