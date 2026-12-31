@@ -43,10 +43,13 @@ export default function FileUpload({ onReady }) {
   useEffect(() => {
     let isCurrent = true;
     loadSample()
-      .then((loaded) => { if (isCurrent) setSample(loaded); })
+      .then((loaded) => {
+        if (isCurrent) setSample(loaded);
+        if (canPoint) return import('./PdfPages'); // Have the page view ready when the chat opens
+      })
       .catch((err) => console.error('Sample error:', err));
     return () => { isCurrent = false; };
-  }, []);
+  }, [canPoint]);
 
   const selectFile = (selected) => {
     if (!selected || isUploading) return;

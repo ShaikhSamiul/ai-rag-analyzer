@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { checkFigures } from '../lib/checkFigures';
 import { pageLabel, sentencesToMark, splitPassage } from '../lib/citations';
@@ -9,11 +9,14 @@ const PagesUnavailable = () => (
   <p className="passages-empty">The page view didn’t load. Reload to try again, or choose Passages to read the text.</p>
 );
 
-// The PDF viewer is large, so it is loaded only when needed
-const PdfPages = lazy(() => import('./PdfPages').catch((error) => {
+// The PDF viewer, once it is there. It is large, so it is loaded only when needed.
+// Not with React's lazy(), which holds back what has loaded for up to 0.3 seconds
+let PdfPages = null;
+
+const loadPdfPages = () => import('./PdfPages').then((module) => { PdfPages = module.default; }, (error) => {
   console.error('PDF viewer failed to load:', error);
-  return { default: PagesUnavailable };
-}));
+  PdfPages = PagesUnavailable;
+});
 
 const count = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
 
@@ -79,6 +82,7 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
   const passages = answer?.sources ?? NO_PASSAGES;
   const [chosenView, setChosenView] = useState('pages');
   const [isZoomed, setIsZoomed] = useState(false);
+  const [isViewerLoaded, setIsViewerLoaded] = useState(PdfPages !== null);
   const bodyRef = useRef(null);
   const tabsRef = useRef(null);
 
@@ -86,6 +90,8 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
   const selectedId = selection?.passageId ?? null;
   // Before the reader opens one, the pages show the first passage of the latest answer
   const shownPassage = passages.find(({ id }) => id === selectedId) ?? passages[0];
+
+  useEffect(() => { loadPdfPages().then(() => setIsViewerLoaded(true)); }, []);
 
   // Bring an opened passage into view and move focus here, unless it already is
   useEffect(() => {
@@ -165,21 +171,18 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
         aria-label={view === 'pages' ? 'PDF pages' : 'Passages'}
         tabIndex={0}
       >
-        {view === 'pages' && (
-          <Suspense fallback={<p className="passages-empty">Opening the PDF…</p>}>
-            {file && (
-              <PdfPages
-                file={file}
-                passages={passages}
-                passage={shownPassage}
-                selection={selection}
-                onSelect={onSelect}
-                onAsk={onAsk}
-                isZoomed={isZoomed}
-                scrollerRef={bodyRef}
-              />
-            )}
-          </Suspense>
+        {view === 'pages' && !(file && isViewerLoaded) && <p className="passages-empty">Opening the PDF…</p>}
+        {view === 'pages' && file && isViewerLoaded && (
+          <PdfPages
+            file={file}
+            passages={passages}
+            passage={shownPassage}
+            selection={selection}
+            onSelect={onSelect}
+            onAsk={onAsk}
+            isZoomed={isZoomed}
+            scrollerRef={bodyRef}
+          />
         )}
 
         {view === 'passages' && passages.length === 0 && (
