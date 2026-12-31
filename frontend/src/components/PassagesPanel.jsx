@@ -51,7 +51,7 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
   // Starts from the left edge of the marked text
   const toggleZoom = () => {
     const body = bodyRef.current;
-    const mark = body.querySelector('.pdf-mark');
+    const mark = body.querySelector('.pdf-mark.is-open');
     const view = body.getBoundingClientRect();
     const markTop = mark ? mark.getBoundingClientRect().top - view.top : -1;
     const middle = (body.scrollTop + body.clientHeight / 2) / body.scrollHeight;
@@ -112,7 +112,15 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
         {view === 'pages' && (
           <Suspense fallback={<p className="passages-empty">Opening the PDF…</p>}>
             {file && (
-              <PdfPages file={file} passage={shownPassage} selection={selection} isZoomed={isZoomed} scrollerRef={bodyRef} />
+              <PdfPages
+                file={file}
+                passages={passages}
+                passage={shownPassage}
+                selection={selection}
+                onSelect={onSelect}
+                isZoomed={isZoomed}
+                scrollerRef={bodyRef}
+              />
             )}
           </Suspense>
         )}

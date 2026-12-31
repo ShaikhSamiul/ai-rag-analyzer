@@ -814,13 +814,36 @@ mark {
   animation: fade 0.25s;
 }
 
+/* Every sentence the answer cites is marked. Those of the passage that is open are brighter */
 .pdf-mark {
   position: absolute;
-  background: #ffe45c;
+  background: #fff0a0;
   mix-blend-mode: multiply;
   pointer-events: none;
   transform-origin: left;
+  animation: fade 0.4s backwards;
+}
+
+.pdf-mark.is-open {
+  background: #ffe45c;
   animation: draw 0.4s ease-out backwards;
+}
+
+/* The citation's number, on a flag at the edge of the paper */
+.pdf-number {
+  position: absolute;
+  left: 0;
+  min-width: 1.35rem;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: 0 3px 3px 0;
+  background: #fff0a0;
+  color: #191c1f;
+  translate: 0 -50%;
+}
+
+.pdf-number.is-open {
+  background: #ffe45c;
 }
 
 .pdf-note {

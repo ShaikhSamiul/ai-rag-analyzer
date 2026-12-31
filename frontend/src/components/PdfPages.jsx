@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { sentencesToMark } from '../lib/citations';
-import { drawPage, locatePassage, openPdf } from '../lib/pdf';
+import { drawPage, locateCitations, openPdf } from '../lib/pdf';
 
 /** One page, drawn only while it is near the visible area so long PDFs stay light. */
-function Page({ page, number, width, height, drawnWidth, marks }) {
+function Page({ page, number, width, height, drawnWidth, marks, onSelect }) {
   const frameRef = useRef(null);
   const drawingRef = useRef(null);
   const [isNear, setIsNear] = useState(false);
@@ -40,10 +39,10 @@ function Page({ page, number, width, height, drawnWidth, marks }) {
     <li className="pdf-page" data-page={number}>
       <div ref={frameRef} className="pdf-paper" style={{ aspectRatio: `${width} / ${height}` }}>
         <div ref={drawingRef} />
-        {marks.map(({ left, top, width: markWidth, height: markHeight }, index) => (
+        {marks.map(({ left, top, width: markWidth, height: markHeight, isOpen }, index) => (
           <span
-            key={index}
-            className="pdf-mark"
+            key={`${left} ${top} ${isOpen}`}
+            className={`pdf-mark ${isOpen ? 'is-open' : ''}`}
             style={{
               left: `${left}%`,
               top: `${top}%`,
@@ -53,6 +52,20 @@ function Page({ page, number, width, height, drawnWidth, marks }) {
             }}
           />
         ))}
+        {marks.filter(({ isFirst }) => isFirst).map(({ top, height: markHeight, passageId, isOpen }) => (
+          // For the mouse. The buttons above the pages do the same for everyone
+          <button
+            key={passageId}
+            type="button"
+            className={`passage-number pdf-number ${isOpen ? 'is-open' : ''}`}
+            style={{ top: `${top + markHeight / 2}%` }}
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => onSelect(passageId)}
+          >
+            {passageId}
+          </button>
+        ))}
       </div>
       <p>Page {number}</p>
     </li>
@@ -60,21 +73,23 @@ function Page({ page, number, width, height, drawnWidth, marks }) {
 }
 
 /**
- * The PDF itself, scrolled to a passage with the highlighter drawn over it.
+ * The PDF itself, with the highlighter drawn over the sentences an answer cites, and scrolled to one passage.
  *
  * @param {Object} props
  * @param {Blob} props.file - The PDF.
- * @param {{content: string, sentences: Object, page: number, end_page: number}} [props.passage] - The passage to show.
+ * @param {Array<{id: number, content: string, sentences: Object, page: number, end_page: number}>} props.passages - Passages the answer cites.
+ * @param {Object} [props.passage] - The one of them to show.
  * @param {Object} [props.selection] - The citation that was opened. A new object each time, so opening it again scrolls back.
+ * @param {Function} props.onSelect - Called with a passage's id.
  * @param {boolean} props.isZoomed - Shows the pages wider than the column.
  * @param {Object} props.scrollerRef - The scrolling element around the pages.
  */
-export default function PdfPages({ file, passage, selection, isZoomed, scrollerRef }) {
+export default function PdfPages({ file, passages, passage, selection, onSelect, isZoomed, scrollerRef }) {
   const listRef = useRef(null);
   const [pages, setPages] = useState(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [drawnWidth, setDrawnWidth] = useState(0);
-  const [found, setFound] = useState(null); // { marks: { pageNumber: boxes }, count }
+  const [marks, setMarks] = useState(null);
 
   useEffect(() => {
     let isCurrent = true;
@@ -107,22 +122,20 @@ export default function PdfPages({ file, passage, selection, isZoomed, scrollerR
   useEffect(() => {
     if (!pages || !passage) return;
     let isCurrent = true;
-    locatePassage(pages, passage, sentencesToMark(passage, selection)).then((marks) => {
+    locateCitations(pages, passages, passage, selection).then((located) => {
       if (!isCurrent) return;
-      setFound((previous) => ({ marks, count: (previous?.count ?? 0) + 1 }));
-      const pageNumber = Object.keys(marks)[0] ?? passage.page ?? 1;
-      scrollToMark(scrollerRef.current, pageNumber, marks[pageNumber]);
+      setMarks(located);
+      scrollToMark(scrollerRef.current, located.find(({ isOpen }) => isOpen) ?? { page: passage.page ?? 1, left: 0, top: 0 });
     });
     return () => { isCurrent = false; };
-  }, [pages, passage, selection, scrollerRef]);
+  }, [pages, passages, passage, selection, scrollerRef]);
 
   if (hasFailed) return <p className="passages-empty">These pages can’t be shown. Choose Passages to read the text.</p>;
   if (!pages) return <p className="passages-empty">Opening the PDF…</p>;
 
-  const marks = passage ? found?.marks : null;
   return (
     <>
-      {marks && Object.keys(marks).length === 0 && (
+      {passage && marks && !marks.some(({ isOpen }) => isOpen) && (
         <p className="pdf-note">This passage couldn’t be marked on the page. Choose Passages to read it.</p>
       )}
       <ol ref={listRef} className={`pdf-pages ${isZoomed ? 'is-zoomed' : ''}`}>
@@ -134,7 +147,8 @@ export default function PdfPages({ file, passage, selection, isZoomed, scrollerR
             width={width}
             height={height}
             drawnWidth={drawnWidth}
-            marks={marks?.[number] ?? []}
+            marks={passage && marks ? marks.filter((mark) => mark.page === number) : []}
+            onSelect={onSelect}
           />
         ))}
       </ol>
@@ -142,13 +156,12 @@ export default function PdfPages({ file, passage, selection, isZoomed, scrollerR
   );
 }
 
-/** Scrolls to the first marked line. Long jumps start close by, so they don't race through every page. */
-function scrollToMark(scroller, pageNumber, marks) {
-  const paper = scroller.querySelector(`[data-page="${pageNumber}"] .pdf-paper`);
+/** Scrolls to a marked line. Long jumps start close by, so they don't race through every page. */
+function scrollToMark(scroller, mark) {
+  const paper = scroller.querySelector(`[data-page="${mark.page}"] .pdf-paper`);
   if (!paper) return;
   const view = scroller.getBoundingClientRect();
   const box = paper.getBoundingClientRect();
-  const mark = marks?.[0] ?? { left: 0, top: 0 };
   const top = scroller.scrollTop + box.top - view.top + (box.height * mark.top) / 100 - view.height * 0.2;
   const left = scroller.scrollLeft + box.left - view.left + (box.width * mark.left) / 100 - 24;
   const distance = top - scroller.scrollTop;
