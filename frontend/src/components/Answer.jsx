@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { AnswerContext } from './answerContext';
 import Citation from './Citation';
 import { checkFigures, linkFigures } from '../lib/checkFigures';
@@ -47,7 +48,12 @@ function AnswerLink({ href, children }) {
   );
 }
 
-const COMPONENTS = { a: AnswerLink, pre: CodeBlock };
+function Table({ children }) {
+  return <div className="table-scroll" tabIndex={0} role="region" aria-label="Table"><table>{children}</table></div>;
+}
+
+const PLUGINS = [remarkGfm];
+const COMPONENTS = { a: AnswerLink, pre: CodeBlock, table: Table };
 
 /**
  * Renders an answer's markdown, with citations as buttons that open their sentences in the PDF.
@@ -62,7 +68,7 @@ const COMPONENTS = { a: AnswerLink, pre: CodeBlock };
  */
 export const AnswerText = memo(function AnswerText({ messageId, text, sources, opened, onCite }) {
   const context = useMemo(() => ({ messageId, sources, opened, onCite }), [messageId, sources, opened, onCite]);
-  const markdown = useMemo(() => <ReactMarkdown components={COMPONENTS}>{linkCitations(text)}</ReactMarkdown>, [text]);
+  const markdown = useMemo(() => <ReactMarkdown remarkPlugins={PLUGINS} components={COMPONENTS}>{linkCitations(text)}</ReactMarkdown>, [text]);
   return (
     <AnswerContext value={context}>
       <div className="answer-text">{markdown}</div>
