@@ -31,6 +31,7 @@ class FakeStore:
     """Stands in for one Pinecone namespace and records how it was used."""
     docs = DOCS
     searches = []
+    stored = []
     deleted = []
 
     def __init__(self, namespace, **kwargs):
@@ -45,17 +46,18 @@ class FakeStore:
             raise NotFoundException(status=404, reason="Not Found")
         self.deleted.append(self.namespace)
 
-    @classmethod
-    def from_documents(cls, docs, embeddings, index_name, namespace):
-        cls.docs = docs
+    def add_documents(self, docs):
+        self.stored.append((self.namespace, docs))
 
 
 @pytest.fixture(autouse=True)
 def store(monkeypatch, tmp_path):
     monkeypatch.setattr(FakeStore, "docs", DOCS)
     monkeypatch.setattr(FakeStore, "searches", [])
+    monkeypatch.setattr(FakeStore, "stored", [])
     monkeypatch.setattr(FakeStore, "deleted", [])
     monkeypatch.setattr(main, "PineconeVectorStore", FakeStore)
+    monkeypatch.setattr(main, "get_index", lambda: None)
     monkeypatch.setattr(main, "UPLOAD_FOLDER", str(tmp_path / "uploads"))
     os.makedirs(main.UPLOAD_FOLDER)
     monkeypatch.setattr(main, "delete_old_sessions", lambda: None)
@@ -102,6 +104,12 @@ def test_upload_stays_in_the_upload_folder(client, monkeypatch, tmp_path, name):
 def test_upload_rejects_bad_files(client, name, content, status):
     assert upload(client, name, content).status_code == status
     assert os.listdir(main.UPLOAD_FOLDER) == []
+
+
+def test_upload_stores_the_text_under_its_session(client, store, monkeypatch):
+    monkeypatch.setattr(main, "extract_pages_from_pdf", lambda path: ["Some text"])
+    assert upload(client).json()["total_chunks"] == 1
+    assert [(namespace, [doc.page_content for doc in docs]) for namespace, docs in store.stored] == [(SESSION, ["Some text"])]
 
 
 def test_upload_rejects_a_pdf_without_text(client, monkeypatch):
@@ -214,13 +222,13 @@ def test_follow_up_is_rewritten_before_searching(client, store, monkeypatch):
     use_llm(monkeypatch, "When is rent due?", ANSWER)
     history = [{"role": "user", "content": "Rent?"}, {"role": "ai", "content": "1,200 euros"}]
     assert ask(client, history=history).status_code == 200
-    assert store.searches[0][1] == "When is rent due?"
+    assert store.searches[-1][1] == "When is rent due?"
 
 
 def test_typed_summary_reads_the_whole_document(client, store, monkeypatch):
     use_llm(monkeypatch, "WHOLE_DOCUMENT", ANSWER)
     assert ask(client).status_code == 200
-    assert store.searches == [(SESSION, QUESTION, main.WHOLE_DOCUMENT_PASSAGES)]
+    assert store.searches[-1] == (SESSION, QUESTION, main.WHOLE_DOCUMENT_PASSAGES)
 
 
 def test_chunks_record_their_pages():
@@ -281,7 +289,7 @@ def test_only_sessions_past_their_lifetime_are_deleted(monkeypatch):
         def delete(self, delete_all, namespace):
             deleted.append(namespace.rpartition("-")[2])
 
-    monkeypatch.setattr(main, "Pinecone", lambda api_key: SimpleNamespace(Index=lambda name: FakeIndex()))
+    monkeypatch.setattr(main, "get_index", FakeIndex)
     DELETE_OLD_SESSIONS()
     assert deleted == ["25", "900"]
 

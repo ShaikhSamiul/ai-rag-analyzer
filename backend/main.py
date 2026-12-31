@@ -7,6 +7,7 @@ import uuid
 from bisect import bisect_right
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from typing import Iterator, Literal
 
 import PyPDF2
@@ -234,10 +235,15 @@ def format_docs(docs) -> str:
         passages.append("\n".join(lines))
     return "\n\n".join(passages)
 
+@lru_cache
+def get_index():
+    """Connects to the Pinecone index. That takes over a second, so the connection is kept."""
+    return Pinecone(api_key=PINECONE_API_KEY).Index(PINECONE_INDEX_NAME, pool_threads=4)
+
 def get_vectorstore(session_id: str) -> PineconeVectorStore:
     """Opens the Pinecone namespace that belongs to a session."""
     return PineconeVectorStore(
-        index_name=PINECONE_INDEX_NAME,
+        index=get_index(),
         embedding=embeddings,
         namespace=session_id
     )
@@ -279,11 +285,16 @@ def retrieve_passages(request: ChatRequest) -> list:
     vectorstore = get_vectorstore(request.session_id)
     query, whole_document = request.question, request.whole_document
     if not whole_document:
-        query, whole_document = plan_search(request.question, request.history)
+        # Most questions aren't rewritten, so the question is looked up as it is in the meantime
+        with ThreadPoolExecutor() as pool:
+            lookup = pool.submit(vectorstore.similarity_search, request.question, k=QUESTION_PASSAGES)
+            query, whole_document = plan_search(request.question, request.history)
     if whole_document:
         docs = vectorstore.similarity_search(query, k=WHOLE_DOCUMENT_PASSAGES)
         # Reading order, not relevance order, so the model sees the document as written
         docs.sort(key=lambda doc: doc.metadata.get("start_index", 0))
+    elif query == request.question:
+        docs = lookup.result()
     else:
         docs = vectorstore.similarity_search(query, k=QUESTION_PASSAGES)
     if not docs:
@@ -337,7 +348,7 @@ Document:
 def delete_old_sessions() -> None:
     """Deletes sessions past their lifetime, such as those of tabs that were closed."""
     try:
-        index = Pinecone(api_key=PINECONE_API_KEY).Index(PINECONE_INDEX_NAME)
+        index = get_index()
         oldest = (time.time() - SESSION_LIFETIME_HOURS * 3600) * 1000
         for namespace in index.describe_index_stats().namespaces:
             created = re.match(r"^session-(\d{13})-", namespace)
@@ -443,12 +454,7 @@ def upload_file(
         pool.shutdown(wait=False)
 
         # Ingest into Pinecone under the unique session namespace
-        PineconeVectorStore.from_documents(
-            document_chunks,
-            embeddings,
-            index_name=PINECONE_INDEX_NAME,
-            namespace=session_id
-        )
+        get_vectorstore(session_id).add_documents(document_chunks)
         print("INFO: Vectors successfully uploaded to Pinecone!")
         
     except Exception as e:
@@ -545,6 +551,7 @@ def delete_session(session_id: str = Path(pattern=UPLOAD_ID_PATTERN)):
     return {"message": "Session namespace successfully flushed.", "session_id": session_id}
     
 @app.get("/wakeup")
-async def wake_up():
-    """Lightweight endpoint to wake up the Render free tier container."""
+async def wake_up(background_tasks: BackgroundTasks):
+    """Lightweight endpoint to wake up the Render free tier container, and have the connection to Pinecone ready."""
+    background_tasks.add_task(get_index)
     return {"status": "awake"}
