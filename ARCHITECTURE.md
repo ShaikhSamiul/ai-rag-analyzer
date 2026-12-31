@@ -60,14 +60,15 @@ sequenceDiagram
 
     User->>UI: Choose or drop a PDF
     UI->>UI: Client validation (Size <= 5MB, MIME type)
-    UI->>UI: Generate session_id (e.g., session-173000-xyz)
+    UI->>UI: Generate session_id (e.g., session-1730000000000-xyz)
     UI->>API: POST /upload (file: Binary, session_id: String)
-    API->>API: Check size and PDF header
+    API->>API: Check the visitor's hourly limit, the size and the PDF header
     API->>FS: Save under a generated name in temp_uploads/
     API->>Ext: extract_pages_from_pdf(filepath)
     Ext-->>API: Text of each page
     API->>Split: RecursiveCharacterTextSplitter(chunk_size=2000, overlap=200)
     Split-->>API: List of Document chunks with their page numbers
+    API->>API: Refuse documents over 85,000 characters
     Note over API: Gemini suggests three questions while the chunks are stored
     API->>Embed: Embed document chunk text batches
     Embed-->>API: Vector arrays (3072 dimensions)
@@ -83,6 +84,7 @@ sequenceDiagram
 * **Chunk Size (`2000` chars):** Balances conversational semantic granularity with context preservation for Gemini's large attention window.
 * **Chunk Overlap (`200` chars):** Prevents information fragmentation across boundaries, ensuring sentence continuity.
 * **Embedding Model:** `models/gemini-embedding-001` generates 3072-dimensional dense vector embeddings.
+* **Document Limit (`85000` chars, about 30 pages):** Gemini's free plan embeds 30,000 tokens a minute, so a longer document could never be stored in one go.
 * **Storage Target:** Pinecone index (`PINECONE_INDEX_NAME`), partitioned by `namespace=session_id` (3072-dim, Cosine metric).
 
 ---
@@ -108,17 +110,24 @@ sequenceDiagram
     end
     API->>Pine: similarity_search(k=8, or 100 for whole-document questions)
     Pine-->>API: Matching Document chunks
-    API->>LLM: PromptTemplate(Context + History + Question)
+    API->>API: Split the chunks into sentences and tag each one ([1a], [1b], [2a], ...)
+    API->>LLM: PromptTemplate(Tagged sentences + History + Question)
     loop While generating
         LLM-->>API: Text
         API-->>UI: {"delta": "..."}
     end
-    API-->>UI: {"sources": [cited passages], "follow_ups": [...]} then [DONE]
-    UI->>User: Show the answer beside the PDF page it cites, with the passage highlighted
+    API-->>UI: {"sources": [cited passages with their cited sentences], "follow_ups": [...]} then [DONE]
+    UI->>User: Show the answer beside the PDF page it cites, with the cited sentences highlighted
 ```
 
+### Citing exact sentences
+1. `label_sentences` splits a chunk into sentences, list items, table rows and headings when a question is asked, so nothing extra is stored.
+2. `format_docs` writes one per line, each with its tag. Neighbouring chunks overlap, and a sentence that appeared before is left out so the model can't cite it twice.
+3. The model cites tags, such as `[2c]`. `parse_answer` returns the text and pages of those sentences. The interface shows only the passage number.
+4. The browser looks for the sentences in the text of the page (`passageMarks.js`) and draws the highlighter over them. If it can't find them, it marks the whole passage.
+
 ### Prompt Engineering Template
-See `stream_answer` in `backend/main.py`. The prompt asks for answers based only on the context, `[1]`-style citations, and two follow-up questions after a `---FOLLOW_UPS---` marker, which the backend strips before sending text to the client.
+See `stream_answer` in `backend/main.py`. The prompt asks for answers based only on the passages, a citation such as `[2c]` after each statement, and two follow-up questions after a `---FOLLOW_UPS---` marker, which the backend strips before sending text to the client.
 
 ---
 
@@ -145,8 +154,15 @@ Render's free compute tier enters a dormant state after 15 minutes of inbound in
 2. A 3-second delay timer is scheduled concurrently.
 3. If the backend responds within 3 seconds, the banner never displays.
 4. If the request exceeds 3 seconds, a notice renders:  
-   `"The server is starting up. This can take about a minute."`
+   `"The server is starting up, which can take about a minute. The sample PDF works right away."`  
+   The second sentence is only on the start screen.
 5. Upon response receipt (or error), the banner is automatically dismissed.
+
+### The sample PDF
+Visitors can open a made-up staff handbook instead of uploading a PDF, even while the server is starting:
+* The PDF is served with the frontend, and the model's answers to eight questions are saved in `frontend/src/lib/sample.json`. They need no server, and "Ask it live" asks the same question again.
+* Other questions go to the server. Its text is stored for good in the namespace `session-sample`. Uploads and deletions only accept ids with a creation time, so nobody can change it.
+* `backend/make_sample.py` stores the text and writes the answers.
 
 ---
 
@@ -159,8 +175,11 @@ Render's free compute tier enters a dormant state after 15 minutes of inbound in
    * *Current:* The browser sends the last 6 messages with each question. Before retrieval, a model call rewrites follow-ups as standalone questions and recognises whole-document ones.
    * *Tradeoff:* The server stays stateless, at the cost of one extra model call per question (about 0.8 seconds).
 3. **Whole-document questions:**
-   * *Current:* Questions about the whole document (such as "summarize this") read up to 100 chunks, about 200,000 characters, in document order. Others use the 8 best matches.
-   * *Tradeoff:* Documents over 100 chunks are not covered in full.
-4. **Marking passages on the page:**
-   * *Current:* The browser draws its own copy of the PDF with PDF.js and finds the passage by comparing text without spaces, so the server never stores the file.
-   * *Tradeoff:* The whole passage (up to 2,000 characters) is marked, not the exact sentence.
+   * *Current:* Questions about the whole document (such as "summarize this") read all of its chunks in document order. Others use the 8 best matches.
+   * *Tradeoff:* This works because documents are limited to 85,000 characters. At most 100 chunks are read, so a much higher limit needs a higher `WHOLE_DOCUMENT_PASSAGES` too.
+4. **Marking sentences on the page:**
+   * *Current:* The browser draws its own copy of the PDF with PDF.js and finds the cited sentences by comparing text without spaces, so the server never stores the file.
+   * *Tradeoff:* PDFs have no sentences, only lines, so they are told apart by punctuation and line lengths. In formulas and unusual layouts a mark can start or end a few words off.
+5. **Usage limits:**
+   * *Current:* Each visitor can add 10 PDFs and ask 60 questions an hour, so nobody can use up the free Gemini quota alone. The counts are kept in memory.
+   * *Tradeoff:* They start again when the server restarts, and people who share an internet connection share a limit.

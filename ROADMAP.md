@@ -12,14 +12,13 @@ An inspection of the current implementation reveals the following priority areas
 | :--- | :--- | :--- | :--- |
 | **PDF Library** | PyPDF2 | Deprecated, no longer maintained | Move to `pypdf`. |
 | **Error Details** | 500 responses include the raw exception text | Can expose internals to API callers | Log the detail and return a general message. |
-| **Rate Limiting** | None | Anyone can use up the Gemini quota | Add per-IP limits. |
 
 ---
 
 ## 2. Prioritized Roadmap Phases
 
-* **Done:** configurable CORS, upload validation and cleanup, session deletion, cited passages, streaming, the PDF beside the chat, whole-document questions, chats that survive a reload, follow-up questions, markdown rendering, and tests.
-* **Next:** the `pypdf` move, general error messages, and rate limiting.
+* **Done:** configurable CORS, upload validation and cleanup, session deletion, cited passages, streaming, the PDF beside the chat, whole-document questions, chats that survive a reload, follow-up questions, markdown rendering, citations of exact sentences, a sample PDF, usage limits, and tests on every push.
+* **Next:** the `pypdf` move and general error messages.
 * **Later:** several PDFs in one chat, scanned PDFs, containers, and a deep health check.
 
 ---
@@ -30,7 +29,6 @@ An inspection of the current implementation reveals the following priority areas
 * **Containerization:**
   * Create `backend/Dockerfile` using `python:3.11-slim` with a non-root user.
   * Create `docker-compose.yml` to spin up local backend + frontend with a single command.
-* **Rate Limiting & Monitoring:**
-  * Add `slowapi` rate limiting to protect Google Gemini API quotas (e.g., 20 requests per minute per IP).
+* **Monitoring:**
   * Add health check endpoint `GET /health` reporting memory usage and dependency connectivity.
 

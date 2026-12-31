@@ -38,8 +38,8 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
 #### Request Parameters
 | Name | Type | In | Required | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `file` | `binary` | Form-Data | Yes | Digital text PDF document (max 5 MB). |
-| `session_id` | `string` | Form-Data | Yes | Unique client-generated session identifier for Pinecone namespace isolation. Must match `^session-[A-Za-z0-9-]+$`. |
+| `file` | `binary` | Form-Data | Yes | Digital text PDF document (max 5 MB and 85,000 characters of text, which is about 30 pages). |
+| `session_id` | `string` | Form-Data | Yes | Unique client-generated session identifier for Pinecone namespace isolation. Must match `^session-\d{13}-[A-Za-z0-9-]+$`, where the 13 digits are the creation time in milliseconds. |
 
 #### Responses
 
@@ -61,9 +61,11 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
   }
   ```
 
-* **`413 Content Too Large` — Over 5 MB**
+* **`413 Content Too Large` — Over 5 MB, or too much text for the free Gemini quota**
 
 * **`422 Unprocessable Entity` — Missing field or invalid `session_id`**
+
+* **`429 Too Many Requests` — More than 10 PDFs an hour from one visitor, or the Gemini quota is used up**
 
 * **`500 Internal Server Error` — Extraction or Indexing Failure**
   ```json
@@ -78,14 +80,14 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
 ```bash
 curl -X POST "http://127.0.0.1:8000/upload" \
   -F "file=@/path/to/contract.pdf" \
-  -F "session_id=session-173000-abc123"
+  -F "session_id=session-1730000000000-abc123"
 ```
 
 **JavaScript (Fetch):**
 ```javascript
 const formData = new FormData();
 formData.append("file", fileInput.files[0]);
-formData.append("session_id", "session-173000-abc123");
+formData.append("session_id", "session-1730000000000-abc123");
 
 const response = await fetch("http://127.0.0.1:8000/upload", {
   method: "POST",
@@ -121,16 +123,30 @@ Retrieves the 8 most relevant text chunks from the session's vector namespace (u
 * **`200 OK` — Answer Generated**
   ```json
   {
-    "answer": "The agreement terminates on December 31, 2026 [2].",
+    "answer": "The agreement terminates on December 31, 2026 [2c].",
     "sources": [
-      { "id": 2, "content": "Full text of the cited passage", "page": 1, "end_page": 2, "metadata": { "start_index": 1800, "page": 1, "end_page": 2 } }
+      {
+        "id": 2,
+        "content": "Full text of the cited passage",
+        "sentences": { "c": "This agreement ends on December 31, 2026." },
+        "page": 1,
+        "end_page": 2,
+        "pages": [2],
+        "metadata": { "start_index": 1800, "page": 1, "end_page": 2, "page_breaks": ["640"] }
+      }
     ],
     "follow_ups": ["Can the agreement be renewed?", "What notice is required?"]
   }
   ```
-  `sources` holds only the passages the answer cites. `id` matches the citation number. `page` and `end_page` are the pages the passage starts and ends on, counted from 1.
+  In a citation such as `[2c]` or `[1a, 2c]`, the number is a passage and the letters are sentences in it. `sources` holds only the passages the answer cites:
+
+  * `id` is the passage's number.
+  * `sentences` has the text of the cited sentences by their letters. It is empty if the answer cites the whole passage, as in `[2]`.
+  * `pages` are the pages with the cited sentences, counted from 1. `page` and `end_page` are the ones the whole passage starts and ends on.
 
 * **`404 Not Found` — No document stored for this session**
+
+* **`429 Too Many Requests` — More than 60 questions an hour from one visitor, or the Gemini quota is used up**
 
 * **`422 Unprocessable Entity` — Missing or Invalid Payload**
   ```json
@@ -158,7 +174,7 @@ Retrieves the 8 most relevant text chunks from the session's vector namespace (u
 ```bash
 curl -X POST "http://127.0.0.1:8000/chat" \
   -H "Content-Type: application/json" \
-  -d '{"question": "What is the primary topic of this document?", "session_id": "session-173000-abc123"}'
+  -d '{"question": "What is the primary topic of this document?", "session_id": "session-1730000000000-abc123"}'
 ```
 
 **JavaScript (Fetch):**
@@ -168,7 +184,7 @@ const response = await fetch("http://127.0.0.1:8000/chat", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     question: "What is the primary topic of this document?",
-    session_id: "session-173000-abc123"
+    session_id: "session-1730000000000-abc123"
   })
 });
 const { answer } = await response.json();
@@ -185,9 +201,9 @@ Same request body and errors as `POST /chat`, but the answer is sent while it is
   ```text
   data: {"delta": "The agreement terminates "}
 
-  data: {"delta": "on December 31, 2026 [2]."}
+  data: {"delta": "on December 31, 2026 [2c]."}
 
-  data: {"sources": [{"id": 2, "content": "...", "metadata": {}}], "follow_ups": ["..."]}
+  data: {"sources": [{"id": 2, "content": "...", "sentences": {"c": "..."}, "pages": [2], "metadata": {}}], "follow_ups": ["..."]}
 
   data: [DONE]
   ```
@@ -196,7 +212,7 @@ Same request body and errors as `POST /chat`, but the answer is sent while it is
 ---
 
 ### 3.4 Session Teardown
-Deletes all vectors stored for a session. Called when the user changes PDF. Sessions older than 24 hours are also deleted after the next upload.
+Deletes all vectors stored for a session. Called when the user changes PDF. Sessions older than 24 hours are also deleted after the next upload. The `session_id` must match the same pattern as for uploads, so the permanent `session-sample` can't be deleted.
 
 * **Method:** `DELETE`
 * **Path:** `/session/{session_id}`
@@ -204,7 +220,7 @@ Deletes all vectors stored for a session. Called when the user changes PDF. Sess
   ```json
   {
     "message": "Session namespace successfully flushed.",
-    "session_id": "session-173000-abc123"
+    "session_id": "session-1730000000000-abc123"
   }
   ```
 

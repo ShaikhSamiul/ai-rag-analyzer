@@ -8,7 +8,7 @@ This guide provides instructions for setting up, developing, testing, and troubl
 
 Ensure the following runtimes and credentials are ready on your machine:
 * **Python:** 3.11 or higher (`python --version`)
-* **Node.js:** 18 or higher with npm (`node --version`, `npm --version`)
+* **Node.js:** 22 or higher with npm (`node --version`, `npm --version`)
 * **Pinecone Account:** An active Pinecone account with a serverless index created:
   * **Dimensions:** `3072` (must match `models/gemini-embedding-001`)
   * **Metric:** `cosine`
@@ -111,7 +111,7 @@ The frontend will be available at [http://localhost:5173](http://localhost:5173)
    * Observe backend console logs: `INFO: Created N total chunks. Generating vectors...`
    * Confirm vectors are successfully upserted to Pinecone under the generated session namespace.
 4. In the chat interface, enter a query about the document content.
-5. Click a citation number and check the answer against the passage highlighted on the PDF's page.
+5. Click a citation number and check the answer against the sentences highlighted on the PDF's page.
 6. Reload the tab. The chat and the PDF should still be there.
 
 > **Note:** Each upload also deletes every session in the Pinecone index that is more than 24 hours old, including from a local backend that shares the production index.
@@ -126,7 +126,17 @@ cd ..\frontend
 npm test
 npm run lint
 ```
-The backend tests stub Gemini and Pinecone, so they need no API keys and use no quota.
+The backend tests stub Gemini and Pinecone, so they need no API keys and use no quota. GitHub runs all of this and the build on every push (`.github/workflows/tests.yml`).
+
+### The sample PDF
+The sample's suggested questions are answered from `frontend/src/lib/sample.json`. Your own questions about it need its text in your Pinecone index, so run this once:
+
+```powershell
+cd backend
+python make_sample.py
+```
+
+It also asks Gemini the suggested questions again and saves the answers, which takes about two minutes on the free plan. Read them before you commit them. Run it again after changing the sample, the prompts or the models. The sample's source is `docs/sample-handbook.html`, which says how to print it.
 
 ---
 
@@ -150,6 +160,6 @@ The backend tests stub Gemini and Pinecone, so they need no API keys and use no 
 * **Fix:** Upload digital text PDFs, or run the file through an OCR tool first.
 
 ### Issue 4: Rate Limit Exceeded (Google AI Studio 429)
-* **Symptom:** `google.api_core.exceptions.ResourceExhausted: 429 Quota exceeded.`
-* **Cause:** Large documents generate dozens of chunks simultaneously, triggering the requests-per-minute (RPM) quota on the free tier of the Gemini API.
-* **Fix:** Check your current quota in Google AI Studio. For large documents, keep files within 5–20 pages during testing.
+* **Symptom:** The app says `The free AI quota this app runs on is used up for now`, and the backend logs `429 RESOURCE_EXHAUSTED`.
+* **Cause:** In December 2026, Gemini's free plan allowed 15 model calls and 30,000 embedded tokens a minute. A question takes two calls, and a 30-page document nearly all of the tokens. A local backend shares the quota with the live site if both use the same Google project.
+* **Fix:** Wait a minute. With a paid plan, raise `MAX_TEXT_LENGTH` in `backend/main.py` to accept longer documents.
