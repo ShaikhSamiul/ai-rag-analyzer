@@ -156,7 +156,7 @@ It also asks Gemini the suggested questions again and saves the answers, which t
 
 ### Issue 3: Empty Text or Poor Extraction on Scanned PDFs
 * **Symptom:** The upload is refused with `No text found in this PDF`, or answers miss parts of the document.
-* **Cause:** PyPDF2 extracts text characters from the PDF document object stream. If the PDF consists of scanned raster images (e.g. photocopied pages), PyPDF2 returns empty strings because it does not perform OCR (Optical Character Recognition).
+* **Cause:** pypdf extracts text characters from the PDF document object stream. If the PDF consists of scanned raster images (e.g. photocopied pages), pypdf returns empty strings because it does not perform OCR (Optical Character Recognition).
 * **Fix:** Upload digital text PDFs, or run the file through an OCR tool first.
 
 ### Issue 4: Rate Limit Exceeded (Google AI Studio 429)

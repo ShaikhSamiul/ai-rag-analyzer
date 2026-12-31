@@ -15,7 +15,7 @@ graph TD
     
     subgraph "FastAPI Server (Python 3.11+)"
         Router[API Endpoints]
-        Parser[PyPDF2 Text Extraction]
+        Parser[pypdf Text Extraction]
         Splitter[RecursiveCharacterTextSplitter<br/>chunk_size: 2000, overlap: 200]
         LCEL[LangChain Expression Language<br/>RAG Chain]
     end
@@ -53,7 +53,7 @@ sequenceDiagram
     participant UI as React Frontend
     participant API as FastAPI (/upload)
     participant FS as Temp Storage (temp_uploads/)
-    participant Ext as PyPDF2 Reader
+    participant Ext as pypdf Reader
     participant Split as Text Splitter
     participant Embed as Gemini Embeddings API
     participant Pine as Pinecone Vector Store

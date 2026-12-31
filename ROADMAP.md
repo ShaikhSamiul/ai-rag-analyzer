@@ -10,16 +10,16 @@ An inspection of the current implementation reveals the following priority areas
 
 | Category | Current State | Risk / Limitation | Recommended Action |
 | :--- | :--- | :--- | :--- |
-| **PDF Library** | PyPDF2 | Deprecated, no longer maintained | Move to `pypdf`. |
-| **Error Details** | 500 responses include the raw exception text | Can expose internals to API callers | Log the detail and return a general message. |
+| **Scanned PDFs** | Refused, because they contain pictures of text | Common for signed contracts and old documents | Read them with OCR, or with Gemini's document input. |
+| **One PDF per chat** | A session holds a single document | Two versions of a contract can't be compared | Keep a document name with each passage, and cite it. |
 
 ---
 
 ## 2. Prioritized Roadmap Phases
 
-* **Done:** configurable CORS, upload validation and cleanup, session deletion, cited passages, streaming, the PDF beside the chat, whole-document questions, chats that survive a reload, follow-up questions, markdown rendering, citations of exact sentences, a sample PDF, usage limits, and tests on every push.
-* **Next:** the `pypdf` move and general error messages.
-* **Later:** several PDFs in one chat, scanned PDFs, containers, and a deep health check.
+* **Done:** configurable CORS, upload validation and cleanup, session deletion, cited passages, streaming, the PDF beside the chat, whole-document questions, chats that survive a reload, follow-up questions, markdown rendering, citations of exact sentences, a sample PDF, usage limits, tests on every push, the move to `pypdf`, and general error messages.
+* **Next:** several PDFs in one chat, and scanned PDFs.
+* **Later:** containers, and a deep health check.
 
 ---
 

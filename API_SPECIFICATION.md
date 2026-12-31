@@ -54,7 +54,7 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
   ```
   `questions` holds up to three questions suggested for this document. It is empty if they couldn't be written.
 
-* **`400 Bad Request` — Not a PDF, or no readable text (such as a scan)**
+* **`400 Bad Request` — Not a PDF, or one that can't be read: a scan, a damaged file, or one that needs a password**
   ```json
   {
     "detail": "Invalid file type. Only PDFs are allowed."
@@ -67,12 +67,13 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
 
 * **`429 Too Many Requests` — More than 10 PDFs an hour from one visitor, or the Gemini quota is used up**
 
-* **`500 Internal Server Error` — Extraction or Indexing Failure**
+* **`500 Internal Server Error` — Indexing Failure**
   ```json
   {
-    "detail": "Failed to read PDF text: [Underlying error detail]"
+    "detail": "Something went wrong on the server. Try again."
   }
   ```
+  The cause is only in the server's log.
 
 #### Example Usage
 
@@ -161,12 +162,7 @@ Retrieves the 8 most relevant text chunks from the session's vector namespace (u
   }
   ```
 
-* **`500 Internal Server Error` — Pinecone/LLM Failure**
-  ```json
-  {
-    "detail": "[Underlying error detail]"
-  }
-  ```
+* **`500 Internal Server Error` — Pinecone/LLM Failure**, with the same general message as above
 
 #### Example Usage
 

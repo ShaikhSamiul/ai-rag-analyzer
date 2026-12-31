@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import threading
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 from langchain_core.language_models import FakeListChatModel
 from pinecone.exceptions import NotFoundException
+from pypdf import PdfWriter
 
 import main
 
@@ -99,11 +101,36 @@ def test_upload_stays_in_the_upload_folder(client, monkeypatch, tmp_path, name):
     ("notes.txt", b"%PDF-1.4", 400),
     ("fake.pdf", b"MZ not a pdf", 400),
     ("big.pdf", b"%PDF-1.4" + b"x" * 5 * 1024 * 1024, 413),
-    ("broken.pdf", b"%PDF-1.4 nonsense", 500),
+    ("broken.pdf", b"%PDF-1.4 nonsense", 400),
 ])
 def test_upload_rejects_bad_files(client, name, content, status):
     assert upload(client, name, content).status_code == status
     assert os.listdir(main.UPLOAD_FOLDER) == []
+
+
+@pytest.mark.parametrize("password, detail", [
+    ("secret", "needs a password"),
+    ("", "No text found"),  # Encrypted, but it opens without a password, so it was read
+])
+def test_upload_of_an_encrypted_pdf(client, password, detail):
+    writer = PdfWriter()
+    writer.add_blank_page(100, 100)
+    writer.encrypt(password, "owner", algorithm="AES-256")
+    content = io.BytesIO()
+    writer.write(content)
+    response = upload(client, content=content.getvalue())
+    assert response.status_code == 400
+    assert detail in response.json()["detail"]
+
+
+def test_unexpected_errors_are_not_shown(client, monkeypatch):
+    def fail(session_id):
+        raise RuntimeError("secret detail")
+    monkeypatch.setattr(main, "extract_pages_from_pdf", lambda path: ["Some text"])
+    monkeypatch.setattr(main, "get_vectorstore", fail)
+    for response in (upload(client), ask(client), client.delete(f"/session/{SESSION}")):
+        assert response.status_code == 500
+        assert "secret" not in response.text
 
 
 def test_upload_stores_the_text_under_its_session(client, store, monkeypatch):

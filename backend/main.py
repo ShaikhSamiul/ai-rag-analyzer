@@ -10,13 +10,14 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from typing import Iterator, Literal
 
-import PyPDF2
 from fastapi import BackgroundTasks, Depends, FastAPI, UploadFile, File, HTTPException, Form, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pinecone import Pinecone
 from pinecone.exceptions import NotFoundException
 from pydantic import BaseModel, Field
+from pypdf import PdfReader
+from pypdf.errors import FileNotDecryptedError
 from dotenv import load_dotenv
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -135,7 +136,7 @@ def to_http_error(error: Exception) -> HTTPException:
     print(f"CRITICAL ERROR: {error}")
     if "RESOURCE_EXHAUSTED" in str(error):
         return HTTPException(status_code=429, detail="The free AI quota this app runs on is used up for now. Wait a minute, then try again.")
-    return HTTPException(status_code=500, detail=str(error))
+    return HTTPException(status_code=500, detail="Something went wrong on the server. Try again.")
 
 def extract_pages_from_pdf(filepath: str) -> list[str]:
     """
@@ -149,10 +150,16 @@ def extract_pages_from_pdf(filepath: str) -> list[str]:
     """
     try:
         with open(filepath, "rb") as file:
-            reader = PyPDF2.PdfReader(file)
+            reader = PdfReader(file)
             return [page.extract_text() or "" for page in reader.pages]
+    except FileNotDecryptedError:
+        raise HTTPException(
+            status_code=400,
+            detail="This PDF needs a password, so it can't be read. Save a copy without the password and try that."
+        )
     except Exception as e:
-        raise Exception(f"Failed to read PDF text: {str(e)}")
+        print(f"WARNING: Could not read a PDF: {e!r}")
+        raise HTTPException(status_code=400, detail="This PDF can't be read. The file may be damaged.")
     
 def chunk_pages(pages: list[str]) -> list:
     """

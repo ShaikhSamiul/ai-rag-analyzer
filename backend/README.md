@@ -6,7 +6,7 @@ The backend service for the **AI-Powered RAG Document Analyzer** is built with F
 
 ## 1. Core Responsibilities
 
-1. **Document Ingestion (`POST /upload`):** Accepts PDF uploads, extracts each page's text using PyPDF2, segments content using `RecursiveCharacterTextSplitter`, generates vector embeddings via `gemini-embedding-001`, and uploads them to Pinecone partitioned by `session_id`. Also suggests three questions about the document, and deletes sessions older than 24 hours.
+1. **Document Ingestion (`POST /upload`):** Accepts PDF uploads, extracts each page's text using pypdf, segments content using `RecursiveCharacterTextSplitter`, generates vector embeddings via `gemini-embedding-001`, and uploads them to Pinecone partitioned by `session_id`. Also suggests three questions about the document, and deletes sessions older than 24 hours.
 2. **Contextual Retrieval & Synthesis (`POST /chat/stream`, or `POST /chat` for a single JSON response):** Works out whether the question needs the whole document, performs similarity search against the session namespace in Pinecone, splits the retrieved passages into tagged sentences, and prompts Google's Gemini LLM to synthesize a grounded answer that cites them.
 3. **Session Teardown (`DELETE /session/{session_id}`):** Deletes a session's vectors.
 4. **Container Keepalive (`GET /wakeup`):** Provides a minimal endpoint to wake up serverless/free-tier hosting instances (such as Render) during client load.
@@ -21,7 +21,7 @@ Key dependencies defined in `requirements.txt`:
 
 * **`fastapi` & `uvicorn`:** Asynchronous web framework and ASGI production server.
 * **`python-multipart`:** Required for handling file uploads (`UploadFile` and `File`).
-* **`PyPDF2`:** PDF extraction library for parsing page text streams.
+* **`pypdf`:** PDF extraction library for parsing page text streams.
 * **`langchain`:** RAG pipeline orchestration framework.
 * **`langchain-google-genai`:** Official LangChain integration with Google Generative AI (Gemini Embeddings & Chat models).
 * **`langchain-pinecone`:** Integration for querying and updating Pinecone vector indexes.
