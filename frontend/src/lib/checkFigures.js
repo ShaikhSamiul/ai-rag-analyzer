@@ -77,16 +77,16 @@ function readDate({ d1, m1, y1, d2, m2, y2, m3, y3, a, b, c }) {
 }
 
 /**
- * Looks for each figure and date of an answer in the passages it cites and in the question.
+ * Looks for each figure and date of an answer in the passages it cites and in the conversation before it.
  *
  * @param {string} text - Markdown text of the answer.
  * @param {Array<{content: string}>} sources - The cited passages.
- * @param {string} [question]
+ * @param {string} [known] - What else its figures may come from: the question, and what was cited before.
  * @returns {{count: number, missing: Array<{start: number, end: number}>}} How many were checked, and where in the
  *   text those are that aren't in the passages.
  */
-export function checkFigures(text, sources, question = '') {
-  const reference = [...sources.map(({ content }) => content), question].join('\n')
+export function checkFigures(text, sources, known = '') {
+  const reference = [...sources.map(({ content }) => content), known].join('\n')
     .replace(new RegExp(LIST_NUMBER, 'gm'), '')
     .replace(/\s+/g, ' ');
   const units = new Map(); // The units that each number has in the passages

@@ -76,6 +76,12 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
     : conversation.findLast((message) => message.sources?.length > 0);
   const shownQuestion = conversation[conversation.indexOf(shownAnswer) - 1]?.text;
 
+  // Besides the passages it cites, an answer may take its figures from the question, or from what was cited before
+  const knownTo = (answer) => messages.slice(0, Math.max(0, messages.indexOf(answer)))
+    .slice(-HISTORY_LENGTH - 1)
+    .map((message) => message.sources?.map(({ content }) => content).join('\n') ?? fullText(message))
+    .join('\n');
+
   // Stop any request in flight when leaving this PDF
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -326,7 +332,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
                 <Answer
                   key={message.id}
                   message={message}
-                  question={fullText(messages[index - 1])}
+                  known={knownTo(message)}
                   isLast={index === messages.length - 1}
                   opened={selection?.messageId === message.id ? selection : null}
                   onCite={handleCite}
@@ -385,6 +391,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
           file={file}
           question={shownQuestion}
           answer={shownAnswer}
+          known={knownTo(shownAnswer)}
           selection={selection}
           onSelect={(passageId) => setSelection({ messageId: shownAnswer.id, passageId })}
           onAsk={askAbout}

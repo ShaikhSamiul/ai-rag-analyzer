@@ -81,7 +81,7 @@ export const AnswerText = memo(function AnswerText({ messageId, text, sources, o
  *
  * @param {Object} props
  * @param {Object} props.message - The answer message.
- * @param {string} props.question - The question it answers.
+ * @param {string} props.known - What its figures may come from, besides the passages it cites.
  * @param {boolean} props.isLast - Whether this is the latest answer.
  * @param {Object} [props.opened] - The citation that is open in the PDF, if it belongs to this answer.
  * @param {Function} props.onCite - Called with (messageId, passageId, button, labels). Without labels it is the whole passage.
@@ -90,14 +90,14 @@ export const AnswerText = memo(function AnswerText({ messageId, text, sources, o
  * @param {Function} props.onEdit - Called with the button that was clicked, to edit the question.
  * @param {Function} props.onAsk - Called with (text, button) for a suggested question.
  */
-export default function Answer({ message, question, isLast, opened, onCite, onRetry, onReupload, onEdit, onAsk }) {
+export default function Answer({ message, known, isLast, opened, onCite, onRetry, onReupload, onEdit, onAsk }) {
   const shownText = useSmoothText(message.text);
   const isArriving = message.status === 'streaming' || shownText.length < message.text.length;
   const isComplete = message.status === 'done' && !isArriving;
   // Without a citation there is nothing to compare with, as when the PDF doesn't mention something
   const missing = useMemo(
-    () => (isComplete && message.sources.length > 0 ? checkFigures(message.text, message.sources, question).missing : []),
-    [isComplete, message.text, message.sources, question],
+    () => (isComplete && message.sources.length > 0 ? checkFigures(message.text, message.sources, known).missing : []),
+    [isComplete, message.text, message.sources, known],
   );
 
   return (

@@ -21,9 +21,9 @@ const loadPdfPages = () => import('./PdfPages').then((module) => { PdfPages = mo
 const count = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
 
 /** How the server looked for an answer, and whether the answer's figures are in what it cites. */
-function SearchDetails({ answer: { text, sources, search }, question }) {
+function SearchDetails({ answer: { text, sources, search }, question, known }) {
   const { query, whole_document: isWhole, passages, seconds } = search;
-  const { count: figures, missing } = checkFigures(text, sources, question);
+  const { count: figures, missing } = checkFigures(text, sources, known);
   const unused = passages.filter(({ id }) => !sources.some((source) => source.id === id));
   return (
     <details className="search-details">
@@ -72,13 +72,14 @@ function SearchDetails({ answer: { text, sources, search }, question }) {
  * @param {{id: string, sources: Array<{id: number, content: string, sentences: Object, page: number}>, search: Object}} [props.answer] -
  *   The answer, with the passages it cites and how they were found.
  * @param {string} [props.question] - The question it answers.
+ * @param {string} [props.known] - What its figures may come from, besides the passages it cites.
  * @param {{passageId: number, labels: string[]}|null} props.selection - The citation or passage the reader opened.
  * @param {Function} props.onSelect - Called with a passage's id.
  * @param {Function} props.onAsk - Called with text that was selected on a page, and the question if there already is one.
  * @param {boolean} props.isOpen - Stays mounted while closed so it can slide both ways.
  * @param {Function} props.onClose - Hides the panel.
  */
-export default function PassagesPanel({ file, answer, question, selection, onSelect, onAsk, isOpen, onClose }) {
+export default function PassagesPanel({ file, answer, question, known, selection, onSelect, onAsk, isOpen, onClose }) {
   const passages = answer?.sources ?? NO_PASSAGES;
   const [chosenView, setChosenView] = useState('pages');
   const [isZoomed, setIsZoomed] = useState(false);
@@ -192,7 +193,7 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
         {view === 'passages' && passages.length > 0 && (
           <div key={answer.id} className="passages-list">
             <p className="passages-question">{question}</p>
-            {answer.search && <SearchDetails answer={answer} question={question} />}
+            {answer.search && <SearchDetails answer={answer} question={question} known={known} />}
             <ol>
               {passages.map((passage) => {
                 const { id, content } = passage;
