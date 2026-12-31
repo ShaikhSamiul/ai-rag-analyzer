@@ -187,7 +187,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
           if (event.sources) updateAnswer(() => ({ sources: event.sources, followUps: event.follow_ups, search: event.search }));
         }
       );
-      updateAnswer(() => ({ status: 'done' }));
+      updateAnswer((message) => ({ status: message.text.trim() ? 'done' : 'error' })); // The model may reply with nothing
     } catch (error) {
       if (!controller.signal.aborted) console.error('Chat API error:', error);
       const status = error.isMissing ? 'missing' : 'error';
