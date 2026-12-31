@@ -6,7 +6,7 @@ Ask questions about a PDF, and see the exact sentences behind each answer highli
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshot.webp">
-  <img src="docs/demo.webp" width="1200" height="750" alt="A chat about a staff handbook. The question “What happens if I get ill on holiday?” gets an answer, and the sentences behind it are highlighted on the PDF’s page next to it. Clicking a citation leaves only its own sentence highlighted.">
+  <img src="docs/demo.webp" width="1200" alt="A chat about a staff handbook. The question “What happens if I get ill on holiday?” gets an answer, and the sentences behind it are highlighted on the PDF’s page next to it. Clicking a citation leaves only its own sentence highlighted.">
 </picture>
 
 ## What it does
