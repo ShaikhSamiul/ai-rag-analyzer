@@ -1,14 +1,16 @@
+import itertools
 import json
 import os
 import re
 import time
 import uuid
 from bisect import bisect_right
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from typing import Iterator, Literal
 
 import PyPDF2
-from fastapi import BackgroundTasks, FastAPI, UploadFile, File, HTTPException, Form, Path
+from fastapi import BackgroundTasks, Depends, FastAPI, UploadFile, File, HTTPException, Form, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pinecone import Pinecone
@@ -64,14 +66,30 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
 llm = ChatGoogleGenerativeAI(model=GEMINI_MODEL)
 
 MAX_UPLOAD_MB = 5
+# Characters. Gemini's free plan embeds 30,000 tokens a minute, and this is about 25,000, leaving some for questions
+MAX_TEXT_LENGTH = 85_000
 # Only accept ids the frontend generates, so an empty id can never reach the shared default namespace
 SESSION_ID_PATTERN = r"^session-[A-Za-z0-9-]+$"
+# With its creation time. The sample's id (session-sample) has none, so nobody can replace or delete the sample
+UPLOAD_ID_PATTERN = r"^session-\d{13}-[A-Za-z0-9-]+$"
 # Older sessions are deleted at the next upload. A session's id starts with its creation time
 SESSION_LIFETIME_HOURS = 24
 # Passages retrieved for a specific question, and for one about the document as a whole
 QUESTION_PASSAGES = 8
 WHOLE_DOCUMENT_PASSAGES = 100
 FOLLOW_UPS_MARKER = "---FOLLOW_UPS---"
+# Where a sentence starts: after a full stop, unless it ends a short capitalized word such as "Dr." or "No.",
+# and at a bullet or numbered clause
+SENTENCE_START = re.compile(
+    r"""(?<!\b[A-Z])(?<!\b[A-Z][a-z])(?<!\b[A-Z][a-z]{2})(?<!\.[a-z])
+        [.!?…।؟]["'”’)\]]*\s+ (?=["'“‘(\[•●–—-]*[^\W\d_a-z] | \d+(?:\.\d+)*[.)]?\s+[^\W\d_a-z])
+      | [。！？][”’）」』]*
+      | \n (?=\s*(?: [•●▪◦‣*–—-]\s | \d+(?:\.\d+)*[.)]?\s+[^\W\d_] | \(?[a-z0-9]{1,3}\)\s ))""",
+    re.VERBOSE
+)
+# A citation of tagged sentences, such as [2c] or [1a, 3b]. The model sometimes leaves the letters out, or writes a range.
+# At most three digits, so years aren't taken for one
+CITATION = re.compile(r"\[((?:source\s+)?\d{1,3}[a-z]*(?:\s*[,;–-]\s*(?:source\s+)?\d{1,3}[a-z]*)*)\]", re.IGNORECASE)
 
 class ChatMessage(BaseModel):
     """An earlier message in the conversation."""
@@ -84,6 +102,39 @@ class ChatRequest(BaseModel):
     session_id: str = Field(pattern=SESSION_ID_PATTERN)
     history: list[ChatMessage] = Field(default=[], max_length=20)
     whole_document: bool = False
+
+class HourlyLimit:
+    """
+    A dependency that refuses a visitor's requests past a number per hour.
+    The counts are kept in memory, so they start again when the server restarts.
+    """
+    def __init__(self, limit: int, name: str):
+        self.limit, self.name = limit, name
+        self.hour, self.counts = None, Counter()
+
+    async def __call__(self, request: Request):
+        hour = int(time.time() // 3600)
+        if hour != self.hour:
+            self.hour, self.counts = hour, Counter()
+        # Every request comes from Render's proxy, which passes on the visitor's address
+        address = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+        visitor = address or request.client.host
+        self.counts[visitor] += 1
+        if self.counts[visitor] > self.limit:
+            raise HTTPException(status_code=429, detail=f"You’ve reached the limit of {self.limit} {self.name} an hour. Try again later.")
+
+# Nobody can use up the free Gemini quota alone
+upload_limit = HourlyLimit(10, "PDFs")
+question_limit = HourlyLimit(60, "questions")
+
+def to_http_error(error: Exception) -> HTTPException:
+    """Turns a failure into the response for it."""
+    if isinstance(error, HTTPException):
+        return error
+    print(f"CRITICAL ERROR: {error}")
+    if "RESOURCE_EXHAUSTED" in str(error):
+        return HTTPException(status_code=429, detail="The free AI quota this app runs on is used up for now. Wait a minute, then try again.")
+    return HTTPException(status_code=500, detail=str(error))
 
 def extract_pages_from_pdf(filepath: str) -> list[str]:
     """
@@ -128,13 +179,60 @@ def chunk_pages(pages: list[str]) -> list:
     chunks = text_splitter.create_documents([raw_text])
     for chunk in chunks:
         start = chunk.metadata["start_index"]
-        chunk.metadata["page"] = bisect_right(page_starts, start)
-        chunk.metadata["end_page"] = bisect_right(page_starts, start + len(chunk.page_content) - 1)
+        page = bisect_right(page_starts, start)
+        end_page = bisect_right(page_starts, start + len(chunk.page_content) - 1)
+        chunk.metadata["page"], chunk.metadata["end_page"] = page, end_page
+        # Where the following pages start in the chunk. As text, because Pinecone stores no lists of numbers
+        chunk.metadata["page_breaks"] = [str(page_start - start) for page_start in page_starts[page:end_page]]
     return chunks
 
+def label_sentences(text: str, shortest: int = 20, longest: int = 600) -> dict[str, str]:
+    """
+    Splits a passage into sentences, list items, table rows and headings, so an answer can cite exactly
+    the ones it is based on.
+
+    Args:
+        text (str): The text of the passage.
+        shortest (int): Anything shorter is joined to what follows, unless it is a line of its own.
+        longest (int): Anything longer is split every three lines.
+
+    Returns:
+        dict[str, str]: Each part of the text, unchanged, by its label: a to z, then aa, bb, and so on.
+    """
+    lines = text.splitlines(keepends=True)
+    full_line = sorted(map(len, lines))[len(lines) * 4 // 5]
+    starts = {match.end() for match in SENTENCE_START.finditer(text)}
+    position = 0
+    for line, following in zip(lines, lines[1:]):
+        position += len(line)
+        # The text wasn't wrapped here, so this is a heading, a table row, or the end of a paragraph
+        if len(line) < full_line * 0.7 and not following.lstrip()[:1].islower():
+            starts.add(position)
+
+    parts, start = [], 0
+    for end in [*sorted(starts - {len(text)}), len(text)]:
+        part = text[start:end]
+        if len(part.strip()) < shortest and end < len(text) and not re.search(r"[^\W\d_]{3}.*\n$", part):
+            continue
+        part_lines = part.splitlines(keepends=True)
+        step = 3 if len(part) > longest else len(part_lines)
+        parts += ["".join(part_lines[i:i + step]) for i in range(0, len(part_lines), step)]
+        start = end
+    return {chr(ord("a") + i % 26) * (i // 26 + 1): part for i, part in enumerate(parts)}
+
 def format_docs(docs) -> str:
-    """Helper function to format retrieved LangChain documents with explicit index tags."""
-    return "\n\n".join(f"[Source {idx+1}]:\n{doc.page_content}" for idx, doc in enumerate(docs))
+    """Formats passages for the prompt, one sentence per line, each with the tag to cite it by."""
+    passages, seen = [], set()
+    for number, doc in enumerate(docs, start=1):
+        lines = []
+        for label, sentence in label_sentences(doc.page_content).items():
+            sentence = " ".join(sentence.split())
+            # Neighbouring passages overlap. Leaving out repeats keeps the model from citing both
+            if sentence not in seen:
+                lines.append(f"[{number}{label}] {sentence}")
+                seen.add(sentence)
+        passages.append("\n".join(lines))
+    return "\n\n".join(passages)
 
 def get_vectorstore(session_id: str) -> PineconeVectorStore:
     """Opens the Pinecone namespace that belongs to a session."""
@@ -194,21 +292,22 @@ def retrieve_passages(request: ChatRequest) -> list:
 
 def stream_answer(request: ChatRequest, docs: list) -> Iterator[str]:
     """Generates the raw model answer, including the follow-up questions block, piece by piece."""
-    template = """Use the following pieces of retrieved context to answer the question. 
-        If you don't know the answer, just say that you don't know. 
+    template = """Use the following passages from a document to answer the question. 
+        If they don't contain the answer, just say that the document doesn't seem to mention it. 
         Keep the answer concise, informative, and professional.
+        If you are asked for a summary, give the main points themselves with their key figures, not a list of the topics.
         
-        Cite your facts using bracketed citation numbers like [1], [2], or [3] immediately after key statements corresponding to the numbered Sources provided below.
+        Every line of the passages starts with its tag, like [1a] or [2c]. Cite your facts immediately after key statements, using the tags of the lines that state them, like [2c] or [1a, 2c]. Cite only lines that contain the fact itself.
         
         At the very end of your response, provide exactly two concise, relevant follow-up questions that the user might want to explore next based on this document context. Format them strictly like this:
         ---FOLLOW_UPS---
         - [First follow-up question]
         - [Second follow-up question]
         
-        Context:
+        Passages:
         {context}
         
-        Conversation so far (its citation numbers do not match the Sources above):
+        Conversation so far (its citations do not match the tags above):
         {history}
         
         Question: {question}
@@ -247,6 +346,32 @@ def delete_old_sessions() -> None:
     except Exception as e:
         print(f"WARNING: Could not delete old sessions: {e}")
 
+def make_source(number: int, doc, labels: set[str]) -> dict:
+    """Describes a passage and the sentences an answer cites from it, which are none if it cites the whole passage."""
+    # Pinecone returns numbers as floats. Sessions from before pages were recorded have none
+    page = int(doc.metadata["page"]) if "page" in doc.metadata else None
+    end_page = int(doc.metadata["end_page"]) if "end_page" in doc.metadata else None
+    page_breaks = [int(position) for position in doc.metadata.get("page_breaks", [])]
+
+    content, sentences, pages, position = "", {}, set(), 0
+    for label, part in label_sentences(doc.page_content).items():
+        # Without the line breaks that only wrapped the text on the page
+        text = " ".join(part.split())
+        content += text + ("\n" if part.endswith("\n") else " ")
+        if label in labels:
+            sentences[label] = text
+            pages.add((page or 0) + bisect_right(page_breaks, position))
+        position += len(part)
+    return {
+        "id": number,
+        "content": content.strip(),
+        "sentences": sentences,
+        "page": page,
+        "end_page": end_page,
+        "pages": sorted(pages) if page and sentences else [],
+        "metadata": doc.metadata
+    }
+
 def parse_answer(raw_answer: str, docs: list) -> dict:
     """Splits a raw model answer into the answer, the passages it cites, and follow-up questions."""
     answer, _, follow_up_block = raw_answer.partition(FOLLOW_UPS_MARKER)
@@ -259,34 +384,25 @@ def parse_answer(raw_answer: str, docs: list) -> dict:
                 line_clean += "?"
             follow_ups.append(line_clean)
 
-    cited = set()
-    for group in re.findall(r"\[((?:source\s+)?\d+(?:\s*,\s*(?:source\s+)?\d+)*)\]", answer, re.IGNORECASE):
-        cited.update(int(number) for number in re.findall(r"\d+", group))
+    labels = {}  # The labels cited from each passage, by the passage's number
+    for group in CITATION.findall(answer):
+        for number, label in re.findall(r"(\d+)([a-z]*)", group.lower()):
+            labels.setdefault(int(number), set()).add(label)
 
     return {
         "answer": answer.strip(),
-        "sources": [
-            {
-                "id": idx,
-                "content": doc.page_content.strip(),
-                # Pinecone returns numbers as floats. Sessions from before pages were recorded have none
-                "page": int(doc.metadata["page"]) if "page" in doc.metadata else None,
-                "end_page": int(doc.metadata["end_page"]) if "end_page" in doc.metadata else None,
-                "metadata": doc.metadata
-            }
-            for idx, doc in enumerate(docs, start=1) if idx in cited
-        ],
+        "sources": [make_source(idx, doc, labels[idx]) for idx, doc in enumerate(docs, start=1) if idx in labels],
         "follow_ups": follow_ups[:2]
     }
 
 # The endpoints below are plain functions, not async: they make blocking calls, and FastAPI
 # runs plain functions in worker threads so one slow request doesn't hold up the others.
 
-@app.post("/upload")
+@app.post("/upload", dependencies=[Depends(upload_limit)])
 def upload_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    session_id: str = Form(..., pattern=SESSION_ID_PATTERN)
+    session_id: str = Form(..., pattern=UPLOAD_ID_PATTERN)
 ):
     """
     Endpoint to handle PDF uploads, extract text, vectorize chunks, 
@@ -313,6 +429,12 @@ def upload_file(
                 detail="No text found in this PDF. It may be a scan, which can't be read. Try a PDF with selectable text."
             )
         
+        if sum(map(len, pages)) > MAX_TEXT_LENGTH:
+            raise HTTPException(
+                status_code=413,
+                detail="This PDF has too much text for the free AI quota this app runs on. Try one of up to about 30 pages."
+            )
+        
         print(f"INFO: Created {len(document_chunks)} total chunks. Generating vectors...")
         
         # Written while the vectors are being stored, so it adds little to the wait
@@ -329,10 +451,8 @@ def upload_file(
         )
         print("INFO: Vectors successfully uploaded to Pinecone!")
         
-    except HTTPException:
-        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise to_http_error(e)
     finally:
         # Clean up temporary uploaded file to prevent server storage bloat
         if os.path.exists(filepath):
@@ -356,7 +476,7 @@ def upload_file(
         "questions": questions
     }
     
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(question_limit)])
 def chat_with_document(request: ChatRequest):
     """
     Endpoint to handle user questions. Retrieves relevant context from Pinecone 
@@ -366,13 +486,10 @@ def chat_with_document(request: ChatRequest):
     try:
         docs = retrieve_passages(request)
         return parse_answer("".join(stream_answer(request, docs)), docs)
-    except HTTPException:
-        raise
     except Exception as e:
-        print(f"CRITICAL ERROR: {str(e)}") 
-        raise HTTPException(status_code=500, detail=str(e))
+        raise to_http_error(e)
 
-@app.post("/chat/stream")
+@app.post("/chat/stream", dependencies=[Depends(question_limit)])
 def stream_chat_with_document(request: ChatRequest):
     """
     Same as /chat, but sends the answer as server-sent events while it is generated:
@@ -381,11 +498,10 @@ def stream_chat_with_document(request: ChatRequest):
     """
     try:
         docs = retrieve_passages(request)
-    except HTTPException:
-        raise
+        pieces = stream_answer(request, docs)
+        first_piece = next(pieces, "")  # If Gemini refuses, it does so here, while the response can still say so
     except Exception as e:
-        print(f"CRITICAL ERROR: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise to_http_error(e)
 
     def event(payload: dict) -> str:
         return f"data: {json.dumps(payload)}\n\n"
@@ -393,7 +509,7 @@ def stream_chat_with_document(request: ChatRequest):
     def events() -> Iterator[str]:
         raw_answer, sent = "", 0
         try:
-            for piece in stream_answer(request, docs):
+            for piece in itertools.chain([first_piece], pieces):
                 raw_answer += piece
                 marker_at = raw_answer.find(FOLLOW_UPS_MARKER)
                 # Hold back the tail, which could be the start of the follow-ups marker
@@ -418,15 +534,14 @@ def stream_chat_with_document(request: ChatRequest):
     )
 
 @app.delete("/session/{session_id}")
-def delete_session(session_id: str = Path(pattern=SESSION_ID_PATTERN)):
+def delete_session(session_id: str = Path(pattern=UPLOAD_ID_PATTERN)):
     """Deletes everything stored for a session."""
     try:
         get_vectorstore(session_id).delete(delete_all=True)
     except NotFoundException:
         raise HTTPException(status_code=404, detail="Session not found.")
     except Exception as e:
-        print(f"CRITICAL ERROR: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise to_http_error(e)
     return {"message": "Session namespace successfully flushed.", "session_id": session_id}
     
 @app.get("/wakeup")

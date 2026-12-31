@@ -13,8 +13,8 @@ from pinecone.exceptions import NotFoundException
 import main
 
 DELETE_OLD_SESSIONS = main.delete_old_sessions  # The fixture below turns it off for the other tests
-SESSION = "session-1-abc"
-ANSWER = "Rent is 1,200 euros [2].\n---FOLLOW_UPS---\n- What if rent is late?\n- Who pays for repairs"
+SESSION = "session-1700000000000-abc"
+ANSWER = "Rent is 1,200 euros [2a].\n---FOLLOW_UPS---\n- What if rent is late?\n- Who pays for repairs"
 QUESTION = "What is the rent?"
 DOCS = [
     Document(page_content="Second part. " + "x" * 400, metadata={"start_index": 100}),
@@ -41,7 +41,7 @@ class FakeStore:
         return list(self.docs)
 
     def delete(self, delete_all):
-        if self.namespace == "session-missing":
+        if self.namespace.endswith("-missing"):
             raise NotFoundException(status=404, reason="Not Found")
         self.deleted.append(self.namespace)
 
@@ -59,6 +59,8 @@ def store(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "UPLOAD_FOLDER", str(tmp_path / "uploads"))
     os.makedirs(main.UPLOAD_FOLDER)
     monkeypatch.setattr(main, "delete_old_sessions", lambda: None)
+    main.upload_limit.counts.clear()
+    main.question_limit.counts.clear()
     use_llm(monkeypatch, QUESTION, ANSWER)
     return FakeStore
 
@@ -109,17 +111,35 @@ def test_upload_rejects_a_pdf_without_text(client, monkeypatch):
     assert "No text found" in response.json()["detail"]
 
 
+def test_upload_rejects_more_text_than_the_quota_allows(client, monkeypatch):
+    pages = ["x" * 1000] * (main.MAX_TEXT_LENGTH // 1000)
+    monkeypatch.setattr(main, "extract_pages_from_pdf", lambda path: pages)
+    assert upload(client).status_code == 200
+    pages.append("one more")
+    response = upload(client)
+    assert response.status_code == 413
+    assert "about 30 pages" in response.json()["detail"]
+
+
 @pytest.mark.parametrize("session_id", ["", "default", "session-"])
 def test_invalid_session_ids_are_rejected(client, session_id):
     assert upload(client, session_id=session_id).status_code == 422
     assert ask(client, session_id=session_id).status_code == 422
 
 
+def test_the_sample_can_only_be_read(client, store):
+    assert ask(client, session_id="session-sample").status_code == 200
+    assert upload(client, session_id="session-sample").status_code == 422
+    assert client.delete("/session/session-sample").status_code == 422
+    assert store.deleted == []
+
+
 def test_chat_returns_only_cited_passages_in_full(client, store):
     body = ask(client).json()
-    assert body["answer"] == "Rent is 1,200 euros [2]."
+    assert body["answer"] == "Rent is 1,200 euros [2a]."
     assert [s["id"] for s in body["sources"]] == [2]
     assert body["sources"][0]["content"] == "First part."
+    assert body["sources"][0]["sentences"] == {"a": "First part."}
     assert body["follow_ups"] == ["What if rent is late?", "Who pays for repairs?"]
     assert store.searches == [(SESSION, QUESTION, main.QUESTION_PASSAGES)]
 
@@ -127,6 +147,60 @@ def test_chat_returns_only_cited_passages_in_full(client, store):
 def test_long_passages_are_not_cut(client, monkeypatch):
     use_llm(monkeypatch, QUESTION, "Yes [1, Source 2].")
     assert [len(s["content"]) for s in ask(client).json()["sources"]] == [len(DOCS[0].page_content), len("First part.")]
+
+
+def test_passages_are_split_into_sentences():
+    text = (
+        "3. Deposit\nThe deposit is 2,400 euros. Dr. Vale (see No. 5) keeps it, e.g. in a bank, for the whole of\n"
+        "the lease. 3.1 It is paid back within 30 days.\nItem Due Amount\nRent Monthly 1,200 euros\n"
+        "Pets are welcome:\n• one cat\n• two dogs, if they are small"
+    )
+    parts = list(main.label_sentences(text).values())
+    assert "".join(parts) == text
+    assert [part.strip() for part in parts] == [
+        "3. Deposit",
+        "The deposit is 2,400 euros.",
+        "Dr. Vale (see No. 5) keeps it, e.g. in a bank, for the whole of\nthe lease.",
+        "3.1 It is paid back within 30 days.",
+        "Item Due Amount",
+        "Rent Monthly 1,200 euros",
+        "Pets are welcome:",
+        "• one cat",
+        "• two dogs, if they are small",
+    ]
+
+
+def test_very_long_sentences_are_split_by_lines():
+    text = "\n".join(f"line {i} of a sentence that goes on and on without any full stop at all" for i in range(20))
+    parts = list(main.label_sentences(text).values())
+    assert "".join(parts) == text
+    assert [part.count("\n") for part in parts] == [3, 3, 3, 3, 3, 3, 1]
+
+
+def test_every_sentence_has_a_label():
+    labels = list(main.label_sentences("This is a full sentence. " * 28))
+    assert labels[:2] + labels[-3:] == ["a", "b", "z", "aa", "bb"]
+
+
+def test_the_model_sees_each_sentence_once_with_its_tag():
+    docs = [
+        Document(page_content="The rent is 1,200\neuros. It is due on the first."),
+        Document(page_content="It is due on the first. Pets are welcome."),
+    ]
+    assert main.format_docs(docs) == "[1a] The rent is 1,200 euros.\n[1b] It is due on the first.\n\n[2b] Pets are welcome."
+
+
+@pytest.mark.parametrize("citations, sentences", [
+    ("[1a]", {"a": "The rent is 1,200 euros."}),
+    ("[1a, 1b][2a]", {"a": "The rent is 1,200 euros.", "b": "It is due monthly."}),
+    ("[1a-1b]", {"a": "The rent is 1,200 euros.", "b": "It is due monthly."}),
+    ("[1]", {}),
+    ("[1z]", {}),
+])
+def test_sources_include_the_cited_sentences(client, monkeypatch, citations, sentences):
+    monkeypatch.setattr(FakeStore, "docs", [Document(page_content="The rent is 1,200 euros. It is due monthly."), DOCS[1]])
+    use_llm(monkeypatch, QUESTION, f"1,200 euros {citations}.")
+    assert ask(client).json()["sources"][0]["sentences"] == sentences
 
 
 def test_whole_document_questions_read_in_document_order(client, store, monkeypatch):
@@ -154,6 +228,21 @@ def test_chunks_record_their_pages():
         return [(c.metadata["page"], c.metadata["end_page"]) for c in main.chunk_pages(list(pages))]
     assert pages_of("one", "two", "three") == [(1, 3)]
     assert pages_of("", "a" * 1500, "", "b" * 1500, "c" * 1500) == [(2, 2), (4, 4), (5, 5)]
+
+
+def test_sources_tell_which_pages_the_sentences_are_on():
+    pages = ["The rent is 1,200 euros.\nIt is due on the first of", "each month. Pets are welcome.", "", "Smoking is not allowed."]
+    [chunk] = main.chunk_pages(pages)
+    chunk.metadata["page"] = float(chunk.metadata["page"])  # As Pinecone returns it
+    [source] = main.parse_answer("Yes [1a, 1c].", [chunk])["sources"]
+    assert source["sentences"] == {"a": "The rent is 1,200 euros.", "c": "Pets are welcome."}
+    assert source["pages"] == [1, 2]
+    assert main.parse_answer("No [1d].", [chunk])["sources"][0]["pages"] == [4]
+    assert source["content"] == (
+        "The rent is 1,200 euros.\nIt is due on the first of each month. Pets are welcome.\nSmoking is not allowed."
+    )
+    whole = main.parse_answer("Yes [1].", [chunk])["sources"][0]
+    assert (whole["pages"], whole["page"], whole["end_page"]) == ([], 1, 4)
 
 
 def test_sources_have_whole_page_numbers(client, monkeypatch):
@@ -209,7 +298,7 @@ def test_stream_matches_chat_and_hides_the_marker(client):
     payloads = [json.loads(e) for e in events[:-1]]
     text = "".join(p.get("delta", "") for p in payloads)
     assert len(payloads) > 3
-    assert text.strip() == "Rent is 1,200 euros [2]."
+    assert text.strip() == "Rent is 1,200 euros [2a]."
     assert [s["id"] for s in payloads[-1]["sources"]] == [2]
     assert len(payloads[-1]["follow_ups"]) == 2
 
@@ -224,10 +313,35 @@ def test_stream_reports_a_failure_part_way(client, monkeypatch):
     assert json.loads(events[-1]) == {"error": "The answer could not be completed."}
 
 
+def test_visitors_have_an_hourly_limit(client, monkeypatch):
+    monkeypatch.setattr(main.question_limit, "limit", 2)
+    assert [ask(client, path).status_code for path in ("/chat", "/chat/stream", "/chat")] == [200, 200, 429]
+    assert "limit of 2 questions an hour" in ask(client).json()["detail"]
+    client.headers["cf-connecting-ip"] = "203.0.113.7"
+    assert ask(client).status_code == 200
+    next_hour = time.time() + 3600
+    monkeypatch.setattr(main.time, "time", lambda: next_hour)
+    del client.headers["cf-connecting-ip"]
+    assert ask(client).status_code == 200
+
+
+@pytest.mark.parametrize("step", ["retrieve_passages", "stream_answer"])
+@pytest.mark.parametrize("path", ["/chat", "/chat/stream"])
+def test_a_used_up_quota_is_explained(client, monkeypatch, step, path):
+    def refuse(*args):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED: secret detail")
+        yield
+    monkeypatch.setattr(main, step, lambda *args: next(refuse()) if step == "retrieve_passages" else refuse())
+    response = ask(client, path)
+    assert response.status_code == 429
+    assert "Wait a minute" in response.json()["detail"]
+    assert "secret" not in response.text
+
+
 def test_delete_session(client, store):
     assert client.delete(f"/session/{SESSION}").status_code == 200
     assert store.deleted == [SESSION]
-    assert client.delete("/session/session-missing").status_code == 404
+    assert client.delete("/session/session-1700000000000-missing").status_code == 404
     assert client.delete("/session/default").status_code == 422
 
 
