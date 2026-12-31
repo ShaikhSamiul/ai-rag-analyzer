@@ -6,6 +6,7 @@ import { linkCitations, pageLabel, plainCitations, sentencesToMark, splitPassage
 import { readEvents } from './api.js';
 import { checkFigures, dropMissing, linkFigures } from './checkFigures.js';
 import { chatToMarkdown } from './exportChat.js';
+import { highlightPdf } from './highlightPdf.js';
 import { markPassage } from './passageMarks.js';
 
 const streamOf = (...parts) => new Blob(parts).stream();
@@ -166,15 +167,34 @@ test('marks a passage that differs in a few characters', () => {
   assert.equal(markPassage(pages, str.replace(' - ', ' ? '))[0].length, 1);
 });
 
-test('finds the sentences that the saved answers cite on the pages of the sample PDF', async () => {
-  const read = (path) => readFile(new URL(path, import.meta.url));
-  const pdf = await getDocument({ data: new Uint8Array(await read('../../public/sample.pdf')) }).promise;
-  const pages = await Promise.all(Array.from({ length: pdf.numPages }, async (_, index) => {
-    const page = await pdf.getPage(index + 1);
-    return { ...await page.getTextContent(), viewport: page.getViewport({ scale: 1 }) };
-  }));
+const read = (path) => readFile(new URL(path, import.meta.url));
+const { overview, answers } = JSON.parse(await read('./sample.json'));
 
-  const { overview, answers } = JSON.parse(await read('./sample.json'));
+async function openPages(data) {
+  const pdf = await getDocument({ data: new Uint8Array(data) }).promise;
+  const pages = await Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => ({ page: await pdf.getPage(i + 1), number: i + 1 })));
+  return { pdf, pages };
+}
+
+test('highlights the cited sentences in a copy of the PDF, with the questions as comments', async () => {
+  const { pdf, pages } = await openPages(await read('../../public/sample.pdf'));
+  const chat = ['What happens if I get ill on holiday?', 'How many holidays do I get, and do they expire?', 'What happens if I get ill on holiday?'];
+  const messages = chat.flatMap((text) => [{ role: 'user', text }, { role: 'ai', ...answers[text] }]);
+  const copy = await openPages(await highlightPdf(pdf, pages, [...messages, { role: 'user', text: 'Stopped?' }, { role: 'ai', text: '', sources: [] }]));
+
+  const annotations = await Promise.all(copy.pages.map(({ page }) => page.getAnnotations()));
+  const highlights = annotations.map((all) => all.filter(({ subtype }) => subtype === 'Highlight'));
+  assert.deepEqual(highlights.map((all) => all.length), [0, 2, 0, 0, 0, 0]); // The third answer cites the same as the first
+  const [first, second] = highlights[1].map(({ contentsObj }) => contentsObj.str);
+  assert.match(first, /^What happens if I get ill on holiday\?\n\nIf you .+\n\nWhat happens if I get ill on holiday\?\n\n/s);
+  assert.match(second, /^How many holidays do I get/);
+  assert.doesNotMatch(first + second, /\*\*|\[\d+[a-z]/);
+});
+
+test('finds the sentences that the saved answers cite on the pages of the sample PDF', async () => {
+  const opened = await openPages(await read('../../public/sample.pdf'));
+  const pages = await Promise.all(opened.pages.map(async ({ page }) => ({ ...await page.getTextContent(), viewport: page.getViewport({ scale: 1 }) })));
+
   for (const [question, { text, sources }] of Object.entries({ 'At a glance': overview, ...answers })) {
     const cited = [...linkCitations(text).matchAll(/#cite-(\d+)-([a-z-]+)/g)]
       .flatMap(([, id, labels]) => labels.split('-').map((label) => `${id}${label}`));

@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Answer, { AnswerText } from './Answer';
+import ExportDialog from './ExportDialog';
 import PassagesPanel from './PassagesPanel';
 import QuestionEditor from './QuestionEditor';
 import { streamChat } from '../lib/api';
 import { dropMissing } from '../lib/checkFigures';
-import { downloadChat } from '../lib/exportChat';
 import { questionSettled, useFollowScroll, withTransition } from '../lib/motion';
 import { SAMPLE_ID, savedAnswer } from '../lib/sample';
 import { loadSession, saveSession } from '../lib/session';
@@ -51,6 +51,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
   const { scrollRef, contentRef, isAway, follow } = useFollowScroll(messages.length > 0);
   const textareaRef = useRef(null);
   const dialogRef = useRef(null);
+  const exportRef = useRef(null);
   const controllerRef = useRef(null);
   const citationRef = useRef(null);
   const editButtonRef = useRef(null);
@@ -83,7 +84,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
   // "/" or Ctrl/Cmd+K focuses the question box, Ctrl/Cmd+B toggles the passages, Escape returns to the citation
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (dialogRef.current?.open) return;
+      if (document.querySelector('dialog[open]')) return;
       const isTyping = e.target.matches('input, textarea');
       const isCommand = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
@@ -240,7 +241,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
         <div className="topbar-actions">
           {messages.length > 0 && (
             <div className={`chat-actions ${isAnswering ? 'is-hidden' : ''}`} inert={isAnswering}>
-              <button type="button" className="text-button" onClick={() => downloadChat(conversation, pdfName)}>Export chat</button>
+              <button type="button" className="text-button" onClick={() => exportRef.current.showModal()}>Export</button>
               <button type="button" className="text-button" onClick={() => requestAction('clear')}>Clear chat</button>
             </div>
           )}
@@ -370,10 +371,12 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
         Show PDF
       </button>
 
-      <dialog ref={dialogRef} className="confirm" aria-labelledby="confirm-title">
+      <ExportDialog ref={exportRef} conversation={conversation} pdfName={pdfName} file={file} />
+
+      <dialog ref={dialogRef} className="dialog" aria-labelledby="confirm-title">
         <h2 id="confirm-title">{pendingAction === 'change' ? 'Change PDF?' : 'Clear this chat?'}</h2>
         <p>Your questions and answers will be deleted. Export the chat first if you want to keep them.</p>
-        <div className="confirm-actions">
+        <div className="dialog-actions">
           <button type="button" className="text-button" onClick={() => dialogRef.current.close()}>Keep chat</button>
           <button type="button" className="button" onClick={confirmAction}>
             {pendingAction === 'change' ? 'Change PDF' : 'Clear chat'}

@@ -1037,8 +1037,8 @@ mark {
   translate: 0.75rem 0;
 }
 
-/* Confirmation */
-.confirm {
+/* Dialogs */
+.dialog {
   max-width: 27rem;
   margin: auto;
   padding: 1.75rem;
@@ -1051,13 +1051,13 @@ mark {
   translate: 0 0.75rem;
 }
 
-.confirm::backdrop {
+.dialog::backdrop {
   background: rgb(10 12 14 / 0.5);
   opacity: 0;
 }
 
-.confirm,
-.confirm::backdrop {
+.dialog,
+.dialog::backdrop {
   transition:
     opacity 0.25s,
     translate var(--move) var(--ease),
@@ -1065,29 +1065,57 @@ mark {
     overlay 0.25s allow-discrete;
 }
 
-.confirm[open],
-.confirm[open]::backdrop {
+.dialog[open],
+.dialog[open]::backdrop {
   opacity: 1;
   translate: 0 0;
 }
 
 @starting-style {
-  .confirm[open],
-  .confirm[open]::backdrop {
+  .dialog[open],
+  .dialog[open]::backdrop {
     opacity: 0;
   }
 
-  .confirm[open] {
+  .dialog[open] {
     translate: 0 0.75rem;
   }
 }
 
-.confirm h2 {
+.dialog h2 {
   margin-bottom: 0.6rem;
   font-size: 1.375rem;
 }
 
-.confirm-actions {
+.export-choices button {
+  width: 100%;
+  padding: 0.75rem 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+}
+
+.export-choices strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color var(--quick);
+}
+
+.export-choices button:hover:not(:disabled) strong {
+  text-decoration-color: currentColor;
+}
+
+.export-choices button:disabled {
+  cursor: progress;
+}
+
+.dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 1.5rem;

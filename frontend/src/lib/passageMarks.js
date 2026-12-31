@@ -1,3 +1,5 @@
+import { sentencesToMark } from './citations.js';
+
 const PIECE_LENGTH = 24;
 
 // The server and the browser extract text with different libraries, which disagree about spacing and ligatures
@@ -108,4 +110,46 @@ export function markPassage(pages, passage, sentences = []) {
     width: ((right - left) / pages[page].viewport.width) * 100,
     height: ((bottom - top) / pages[page].viewport.height) * 100,
   })));
+}
+
+const texts = new WeakMap(); // The text of the pages that were searched before
+
+function readText(page) {
+  if (!texts.has(page)) {
+    texts.set(page, page.getTextContent().then((text) => ({ ...text, viewport: page.getViewport({ scale: 1 }) })));
+  }
+  return texts.get(page);
+}
+
+/** Finds a passage, or only some of its sentences, in the PDF. Resolves to boxes with their page number. */
+async function locatePassage(pages, { content, page, end_page: endPage }, sentences) {
+  const candidates = pages.slice((page ?? 1) - 1, endPage ?? pages.length);
+  const marks = markPassage(await Promise.all(candidates.map((candidate) => readText(candidate.page))), content, sentences);
+  return candidates.flatMap(({ number }, i) => marks[i].map((box) => ({ ...box, page: number })));
+}
+
+/**
+ * Finds all the sentences that an answer cites, in the order of the PDF.
+ *
+ * @param {Array} pages - From openPdf.
+ * @param {Array} passages - The passages the answer cites.
+ * @param {Object} [shown] - The passage that is open.
+ * @param {Object} [selection] - The citation that was opened. Its sentences are open, or else all that are cited from the passage.
+ * @returns {Promise<Array<{page, left, top, width, height, passageId, isOpen, isFirst}>>} A box per line, in percent of
+ *   its page. isFirst is set on the first line of a passage on each page.
+ */
+export async function locateCitations(pages, passages, shown, selection) {
+  const located = await Promise.all(passages.map(async (passage) => {
+    const isShown = passage === shown;
+    const opened = isShown ? sentencesToMark(passage, selection) : [];
+    const others = Object.values(passage.sentences ?? {}).filter((sentence) => !opened.includes(sentence));
+    const [openMarks, otherMarks] = await Promise.all([
+      isShown ? locatePassage(pages, passage, opened) : [],
+      others.length > 0 ? locatePassage(pages, passage, others) : [],
+    ]);
+    const marks = [...openMarks.map((mark) => ({ ...mark, isOpen: true })), ...otherMarks]
+      .sort((a, b) => a.page - b.page || a.top - b.top);
+    return marks.map((mark, i) => ({ ...mark, passageId: passage.id, isFirst: mark.page !== marks[i - 1]?.page }));
+  }));
+  return located.flat().sort((a, b) => a.page - b.page || a.top - b.top);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawPage, locateCitations, openPdf } from '../lib/pdf';
+import { locateCitations } from '../lib/passageMarks';
+import { drawPage, openPdf } from '../lib/pdf';
 
 /** One page, drawn only while it is near the visible area so long PDFs stay light. */
 function Page({ page, number, width, height, drawnWidth, marks, onSelect }) {
