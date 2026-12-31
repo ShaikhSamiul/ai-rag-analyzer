@@ -114,6 +114,9 @@ export default function FileUpload({ onReady }) {
               Choose PDF
             </button>
             <p className="sheet-limits">Up to {MAX_FILE_SIZE_MB} MB and about 30 pages. Scanned pages can’t be read.</p>
+            <p className="sheet-limits">
+              Don’t upload anything private. Google may use the text to improve its products, and people may read it.
+            </p>
           </>
         )}
 
