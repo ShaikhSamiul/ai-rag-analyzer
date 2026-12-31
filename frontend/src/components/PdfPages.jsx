@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import SelectionMenu from './SelectionMenu';
 import { locateCitations } from '../lib/passageMarks';
 import { drawPage, openPdf } from '../lib/pdf';
 
@@ -82,11 +83,13 @@ function Page({ page, number, width, height, drawnWidth, marks, onSelect }) {
  * @param {Object} [props.passage] - The one of them to show.
  * @param {Object} [props.selection] - The citation that was opened. A new object each time, so opening it again scrolls back.
  * @param {Function} props.onSelect - Called with a passage's id.
+ * @param {Function} props.onAsk - Called with text that was selected on a page, and the question if there already is one.
  * @param {boolean} props.isZoomed - Shows the pages wider than the column.
  * @param {Object} props.scrollerRef - The scrolling element around the pages.
  */
-export default function PdfPages({ file, passages, passage, selection, onSelect, isZoomed, scrollerRef }) {
+export default function PdfPages({ file, passages, passage, selection, onSelect, onAsk, isZoomed, scrollerRef }) {
   const listRef = useRef(null);
+  const frameRef = useRef(null);
   const [pages, setPages] = useState(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [drawnWidth, setDrawnWidth] = useState(0);
@@ -139,20 +142,23 @@ export default function PdfPages({ file, passages, passage, selection, onSelect,
       {passage && marks && !marks.some(({ isOpen }) => isOpen) && (
         <p className="pdf-note">This passage couldn’t be marked on the page. Choose Passages to read it.</p>
       )}
-      <ol ref={listRef} className={`pdf-pages ${isZoomed ? 'is-zoomed' : ''}`}>
-        {pages.map(({ page, number, width, height }) => (
-          <Page
-            key={number}
-            page={page}
-            number={number}
-            width={width}
-            height={height}
-            drawnWidth={drawnWidth}
-            marks={passage && marks ? marks.filter((mark) => mark.page === number) : []}
-            onSelect={onSelect}
-          />
-        ))}
-      </ol>
+      <div ref={frameRef} className={`pdf-frame ${isZoomed ? 'is-zoomed' : ''}`}>
+        <ol ref={listRef} className="pdf-pages">
+          {pages.map(({ page, number, width, height }) => (
+            <Page
+              key={number}
+              page={page}
+              number={number}
+              width={width}
+              height={height}
+              drawnWidth={drawnWidth}
+              marks={passage && marks ? marks.filter((mark) => mark.page === number) : []}
+              onSelect={onSelect}
+            />
+          ))}
+        </ol>
+        <SelectionMenu pagesRef={frameRef} onAsk={onAsk} />
+      </div>
     </>
   );
 }

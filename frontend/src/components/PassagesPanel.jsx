@@ -71,10 +71,11 @@ function SearchDetails({ answer: { text, sources, search }, question }) {
  * @param {string} [props.question] - The question it answers.
  * @param {{passageId: number, labels: string[]}|null} props.selection - The citation or passage the reader opened.
  * @param {Function} props.onSelect - Called with a passage's id.
+ * @param {Function} props.onAsk - Called with text that was selected on a page, and the question if there already is one.
  * @param {boolean} props.isOpen - Stays mounted while closed so it can slide both ways.
  * @param {Function} props.onClose - Hides the panel.
  */
-export default function PassagesPanel({ file, answer, question, selection, onSelect, isOpen, onClose }) {
+export default function PassagesPanel({ file, answer, question, selection, onSelect, onAsk, isOpen, onClose }) {
   const passages = answer?.sources ?? NO_PASSAGES;
   const [chosenView, setChosenView] = useState('pages');
   const [isZoomed, setIsZoomed] = useState(() => window.matchMedia('(max-width: 599px)').matches);
@@ -166,6 +167,7 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
                 passage={shownPassage}
                 selection={selection}
                 onSelect={onSelect}
+                onAsk={onAsk}
                 isZoomed={isZoomed}
                 scrollerRef={bodyRef}
               />

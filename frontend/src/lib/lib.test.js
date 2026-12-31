@@ -101,12 +101,12 @@ test('exports questions, answers and passages', () => {
       { id: 2, content: 'All about rent. It is 1,200.', sentences: { b: 'It is 1,200.' }, page: 4, end_page: 5, pages: [5] },
       { id: 3, content: 'a\nb', page: null },
     ] },
-    { role: 'user', text: 'Pets?' },
+    { role: 'user', text: 'Pets?', quote: 'No animals' },
     { role: 'ai', text: '', sources: [] },
   ], 'Lease.pdf');
   assert.match(markdown, /# Questions about Lease\.pdf/);
   assert.ok(markdown.includes('## Rent?\n\n1,200 [2, 3].\n\n> **[2] Page 5**\n> It is 1,200.\n\n> **[3]**\n> a\n> b'));
-  assert.match(markdown, /## Pets\?\n\n\*No answer\*/);
+  assert.match(markdown, /## Pets\?\n\nAbout: “No animals”\n\n\*No answer\*/);
 });
 
 test('marks a passage line by line across pages, whatever the spacing', () => {

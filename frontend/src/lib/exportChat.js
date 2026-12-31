@@ -6,6 +6,7 @@ export function chatToMarkdown(messages, pdfName, date = new Date()) {
   for (const message of messages) {
     if (message.role === 'user') {
       lines.push(`## ${message.text}`);
+      if (message.quote) lines.push(`About: “${message.quote}”`);
       continue;
     }
     lines.push(plainCitations(message.text) || '*No answer*');

@@ -62,7 +62,10 @@ export function drawPage(page, width) {
   const textLayer = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport });
 
   return {
-    promise: Promise.all([drawing.promise, textLayer.render()]).then(() => [canvas, text]),
+    promise: Promise.all([drawing.promise, textLayer.render()]).then(() => {
+      text.append(Object.assign(document.createElement('div'), { className: 'pdf-text-end' })); // For keepSelectionSteady
+      return [canvas, text];
+    }),
     cancel: () => {
       drawing.cancel();
       textLayer.cancel();

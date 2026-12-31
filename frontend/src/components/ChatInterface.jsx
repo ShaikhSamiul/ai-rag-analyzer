@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Answer, { AnswerText } from './Answer';
 import ExportDialog from './ExportDialog';
 import PassagesPanel from './PassagesPanel';
@@ -24,6 +24,9 @@ const HISTORY_LENGTH = 6;
 const loadMessages = () => (loadSession()?.messages ?? []).map((message) =>
   (message.status === 'streaming' ? { ...message, status: 'error' } : message));
 
+/** A question in full: with the text it is about, if some was selected in the PDF. */
+const fullText = ({ text, quote }) => (quote ? `${text}\n\nThis is about the following part of the document: “${quote}”` : text);
+
 const isWideScreen = () => window.matchMedia('(min-width: 900px)').matches;
 
 /**
@@ -42,6 +45,7 @@ const isWideScreen = () => window.matchMedia('(min-width: 900px)').matches;
 export default function ChatInterface({ sessionId, pdfName, overview, questions = [], file, onReupload, onChangePdf }) {
   const [messages, setMessages] = useState(loadMessages);
   const [input, setInput] = useState('');
+  const [quote, setQuote] = useState(null); // Text selected in the PDF that the next question is about
   const [isPanelOpen, setIsPanelOpen] = useState(isWideScreen);
   // The passage opened from a citation, with the labels of its cited sentences; null shows the latest answer's passages
   const [selection, setSelection] = useState(null);
@@ -126,7 +130,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
 
   /**
    * Asks a question and streams in the answer.
-   * @param {{text: string, id?: string, wholeDocument?: boolean}} question
+   * @param {{text: string, quote?: string, id?: string, wholeDocument?: boolean}} question
    * @param {Object} [options]
    * @param {Array} [options.previous] - Messages that come before the question.
    * @param {Element} [options.button] - Suggested question that was clicked; it becomes the heading.
@@ -134,7 +138,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
    * @param {boolean} [options.isLive] - Asks the server even if there is a saved answer.
    */
   const ask = async (
-    { text, id = crypto.randomUUID(), wholeDocument = false },
+    { text, quote: about, id = crypto.randomUUID(), wholeDocument = false },
     { previous = messages, button, isReuploading = false, isLive = false } = {},
   ) => {
     if (controllerRef.current) return;
@@ -146,7 +150,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
       setMessages([
         ...previous,
         // A question that is moved here, or asked again in the same place, doesn't rise in like a new one
-        { id, role: 'user', text, wholeDocument, isMoved: Boolean(button) || previous !== messages },
+        { id, role: 'user', text, quote: about, wholeDocument, isMoved: Boolean(button) || previous !== messages },
         { id: answerId, role: 'ai', text: '', sources: [], followUps: [], status: 'streaming', isReuploading },
       ]);
       setIsEditing(false);
@@ -162,7 +166,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
       prev.map((message) => (message.id === answerId ? { ...message, ...change(message) } : message)));
 
     try {
-      const saved = isSample && !isLive && await savedAnswer(text, previous.map((message) => message.text));
+      const saved = isSample && !isLive && !about && await savedAnswer(text, previous.map((message) => message.text));
       if (saved) {
         await questionSettled();
         controller.signal.throwIfAborted();
@@ -174,9 +178,9 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
       const history = previous
         .filter((message) => message.text)
         .slice(-HISTORY_LENGTH)
-        .map(({ role, text: content }) => ({ role, content }));
+        .map((message) => ({ role: message.role, content: fullText(message) }));
       await streamChat(
-        { question: text, session_id: session, history, whole_document: wholeDocument },
+        { question: fullText({ text, quote: about }), session_id: session, history, whole_document: wholeDocument },
         controller.signal,
         (event) => {
           if (event.delta) updateAnswer((message) => ({ text: message.text + event.delta }));
@@ -197,17 +201,30 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
     const text = input.trim();
     if (!text || isAnswering) return;
     setInput('');
+    setQuote(null);
     textareaRef.current.style.height = '';
-    ask({ text });
+    ask({ text, quote });
+  };
+
+  // Text was selected in the PDF. With a question it is asked right away, unless another answer is still arriving
+  const askAbout = (selected, question) => {
+    if (!isWideScreen()) setIsPanelOpen(false);
+    if (question && !isAnswering) {
+      ask({ text: question, quote: selected });
+      return;
+    }
+    setQuote(selected);
+    if (question) setInput(question);
+    textareaRef.current.focus();
   };
 
   // Re-asks the last question, replacing its answer
   const retry = (options) => ask(messages.at(-2), { previous: messages.slice(0, -2), isLive: true, ...options });
 
   const askEdited = (text) => {
-    const { id, text: original } = messages.at(-2);
+    const { id, text: original, quote: about } = messages.at(-2);
     if (text === original) retry();
-    else ask({ text, id }, { previous: messages.slice(0, -2) });
+    else ask({ text, id, quote: about }, { previous: messages.slice(0, -2) });
   };
 
   const requestAction = (action) => {
@@ -297,13 +314,18 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
                 );
               }
               if (message.role === 'user') {
-                return <h2 key={message.id} className={`question ${message.isMoved ? '' : 'is-new'}`}>{message.text}</h2>;
+                return (
+                  <Fragment key={message.id}>
+                    {message.quote && <p className="quote">“{message.quote}”</p>}
+                    <h2 className={`question ${message.isMoved ? '' : 'is-new'}`}>{message.text}</h2>
+                  </Fragment>
+                );
               }
               return (
                 <Answer
                   key={message.id}
                   message={message}
-                  question={messages[index - 1]?.text}
+                  question={fullText(messages[index - 1])}
                   isLast={index === messages.length - 1}
                   opened={selection?.messageId === message.id ? selection : null}
                   onCite={handleCite}
@@ -328,11 +350,17 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
           >
             Go to latest
           </button>
+          {quote && (
+            <div className="composer-quote">
+              <p className="quote">“{quote}”</p>
+              <button type="button" className="text-button" onClick={() => { setQuote(null); textareaRef.current.focus(); }}>Remove</button>
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             rows={1}
             aria-label="Your question"
-            placeholder="Ask about this PDF"
+            placeholder={quote ? 'Ask about this part' : 'Ask about this PDF'}
             value={input}
             onChange={(e) => { setInput(e.target.value); resizeTextarea(); }}
             onKeyDown={(e) => {
@@ -358,6 +386,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
           answer={shownAnswer}
           selection={selection}
           onSelect={(passageId) => setSelection({ messageId: shownAnswer.id, passageId })}
+          onAsk={askAbout}
           isOpen={isPanelOpen}
           onClose={closePanel}
         />
