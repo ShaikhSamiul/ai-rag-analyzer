@@ -78,7 +78,7 @@ function SearchDetails({ answer: { text, sources, search }, question }) {
 export default function PassagesPanel({ file, answer, question, selection, onSelect, onAsk, isOpen, onClose }) {
   const passages = answer?.sources ?? NO_PASSAGES;
   const [chosenView, setChosenView] = useState('pages');
-  const [isZoomed, setIsZoomed] = useState(() => window.matchMedia('(max-width: 599px)').matches);
+  const [isZoomed, setIsZoomed] = useState(false);
   const bodyRef = useRef(null);
   const tabsRef = useRef(null);
 
@@ -149,6 +149,13 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
             </button>
           ))}
         </div>
+      )}
+
+      {/* On a phone the page is too small to read, so the words are here and the page shows where they are */}
+      {view === 'pages' && shownPassage?.sentences && (
+        <p key={shownPassage.id} className="cited-text">
+          <mark>{sentencesToMark(shownPassage, selection).join(' … ').replace(/\s+/g, ' ')}</mark>
+        </p>
       )}
 
       <div

@@ -874,6 +874,10 @@ mark {
   min-width: 1.5rem;
 }
 
+.cited-text {
+  display: none;
+}
+
 /* The PDF's pages */
 .pdf-frame {
   position: relative;
@@ -1295,6 +1299,15 @@ mark {
 
   .composer {
     padding-bottom: 0.85rem;
+  }
+
+  .cited-text {
+    display: block;
+    flex-shrink: 0;
+    max-height: 6.5lh; /* Half a line shows that there is more */
+    margin-block: 0.4rem 0.75rem;
+    padding-inline: var(--gutter);
+    overflow-y: auto;
   }
 }
 
