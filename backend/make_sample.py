@@ -18,13 +18,16 @@ import main
 SESSION_ID = "session-sample"  # Same as SAMPLE_ID in frontend/src/lib/sample.js
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 SUMMARY_QUESTION = "Summarize this document"  # Same as in frontend/src/components/ChatInterface.jsx
-# The first four are offered at the start, and the others after an answer. The handbook doesn't mention a company car
+# The first four are offered at the start, and the last two after an answer. The start screen offers the three about
+# travel. The handbook doesn't mention a company car
 QUESTIONS = [
     "What happens if I get ill on holiday?",
     "Can I work from another country?",
     "How long is my notice period after three years?",
     "Is there a company car?",
     "What can I spend on a hotel in Paris?",
+    "Can I fly to a meeting?",
+    "Can I take a taxi from the airport?",
     "How many holidays do I get, and do they expire?",
     "Can I bring my dog to work?",
 ]
@@ -60,6 +63,7 @@ if __name__ == "__main__":
     for question in [SUMMARY_QUESTION, *QUESTIONS]:
         answers[question] = answer(question)
         print(f"\n{question}\n{answers[question]['text']}")
+        time.sleep(8)  # A question takes two calls, and the free plan allows 15 a minute
     path = FRONTEND / "src" / "lib" / "sample.json"
     sample = {"overview": overview, "answers": answers}
     path.write_text(json.dumps(sample, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
