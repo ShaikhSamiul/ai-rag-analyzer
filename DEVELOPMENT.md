@@ -51,7 +51,7 @@ Create a `.env` file in the `backend/` directory (refer to `.env.example`):
 PINECONE_API_KEY=your_pinecone_api_key_here
 PINECONE_INDEX_NAME=rag-analyzer
 GOOGLE_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 # Optional: Allowed CORS origins (comma-separated)
 CORS_ORIGINS=https://ai-rag-analyzer.vercel.app,http://localhost:5173,http://127.0.0.1:5173
 ```
@@ -106,13 +106,27 @@ The frontend will be available at [http://localhost:5173](http://localhost:5173)
 ## 4. Full-Stack End-to-End Testing
 
 1. Open [http://localhost:5173](http://localhost:5173) in your browser.
-2. Confirm the **ServerStatusBanner** does not trigger an infinite loading spinner.
-3. Drag & drop a digital PDF (under 5MB).
-4. Click **"Process Document"**:
+2. Confirm no "server is starting" notice stays on screen once the backend is up.
+3. Drag & drop a digital PDF (under 5MB). It uploads straight away:
    * Observe backend console logs: `INFO: Created N total chunks. Generating vectors...`
    * Confirm vectors are successfully upserted to Pinecone under the generated session namespace.
-5. In the chat interface, enter a query about the document content.
-6. Verify the AI response is grounded strictly in the uploaded document.
+4. In the chat interface, enter a query about the document content.
+5. Click a citation number and check the answer against the passage highlighted on the PDF's page.
+6. Reload the tab. The chat and the PDF should still be there.
+
+> **Note:** Each upload also deletes every session in the Pinecone index that is more than 24 hours old, including from a local backend that shares the production index.
+
+### Automated tests
+```powershell
+cd backend
+pip install -r requirements-dev.txt
+pytest
+
+cd ..\frontend
+npm test
+npm run lint
+```
+The backend tests stub Gemini and Pinecone, so they need no API keys and use no quota.
 
 ---
 
@@ -131,11 +145,11 @@ The frontend will be available at [http://localhost:5173](http://localhost:5173)
   * **Metric:** `cosine`
 
 ### Issue 3: Empty Text or Poor Extraction on Scanned PDFs
-* **Symptom:** `Created 0 total chunks` or the AI reports it has no context to answer questions.
+* **Symptom:** The upload is refused with `No text found in this PDF`, or answers miss parts of the document.
 * **Cause:** PyPDF2 extracts text characters from the PDF document object stream. If the PDF consists of scanned raster images (e.g. photocopied pages), PyPDF2 returns empty strings because it does not perform OCR (Optical Character Recognition).
-* **Fix:** Upload digital text PDFs, or refer to [ROADMAP.md](./ROADMAP.md) Phase 2 for adding PyMuPDF or multimodal Gemini PDF processing.
+* **Fix:** Upload digital text PDFs, or run the file through an OCR tool first.
 
 ### Issue 4: Rate Limit Exceeded (Google AI Studio 429)
 * **Symptom:** `google.api_core.exceptions.ResourceExhausted: 429 Quota exceeded.`
 * **Cause:** Large documents generate dozens of chunks simultaneously, triggering the requests-per-minute (RPM) quota on the free tier of the Gemini API.
-* **Fix:** `main.py` now uses production `gemini-2.5-flash` with a 1,000,000 TPM quota. For large documents, keep files within 5–20 pages during testing.
+* **Fix:** Check your current quota in Google AI Studio. For large documents, keep files within 5–20 pages during testing.

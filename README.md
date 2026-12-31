@@ -28,7 +28,8 @@ This project implements a modern, decoupled RAG architecture:
 ## Key Technical Features
 * **Session-Based Namespacing:** Engineered multi-tenant data isolation within Pinecone to allow concurrent users without data leakage.
 * **Optimized API Quota Management:** Configured LangChain `RecursiveCharacterTextSplitter` chunk sizing to strictly adhere to Google API rate limits (100 RPM).
-* **CORS Secured:** Backend routing strictly configured to only accept requests from the deployed Vercel production domain.
+* **Streamed, Cited Answers:** Answers appear as they are generated, and each citation opens the PDF at the passage it came from, highlighted on the page.
+* **CORS Restricted:** Browsers may only call the backend from the origins listed in `CORS_ORIGINS` (production and local development by default).
 * **Serverless Deployment:** Cloud-hosted architecture utilizing Vercel (Frontend) and Render (Backend), minimizing local dependency issues and ensuring high availability.
 
 ## Tech Stack
@@ -36,7 +37,7 @@ This project implements a modern, decoupled RAG architecture:
 **Frontend:**
 * React (Vite)
 * HTML5 / CSS3
-* Fetch API for FormData submission
+* Fetch API for uploads and streamed answers
 
 **Backend:**
 * Python / FastAPI

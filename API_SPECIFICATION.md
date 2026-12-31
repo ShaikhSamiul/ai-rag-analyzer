@@ -38,8 +38,8 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
 #### Request Parameters
 | Name | Type | In | Required | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `file` | `binary` | Form-Data | Yes | Digital text PDF document (recommended max 5MB). |
-| `session_id` | `string` | Form-Data | Yes | Unique client-generated session identifier for Pinecone namespace isolation. |
+| `file` | `binary` | Form-Data | Yes | Digital text PDF document (max 5 MB). |
+| `session_id` | `string` | Form-Data | Yes | Unique client-generated session identifier for Pinecone namespace isolation. Must match `^session-[A-Za-z0-9-]+$`. |
 
 #### Responses
 
@@ -48,16 +48,22 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
   {
     "message": "File successfully uploaded and processed.",
     "filename": "sample_document.pdf",
-    "total_chunks": 14
+    "total_chunks": 14,
+    "questions": ["When does the lease end?", "What is the monthly rent?", "Who pays for repairs?"]
   }
   ```
+  `questions` holds up to three questions suggested for this document. It is empty if they couldn't be written.
 
-* **`400 Bad Request` — Invalid File Extension**
+* **`400 Bad Request` — Not a PDF, or no readable text (such as a scan)**
   ```json
   {
     "detail": "Invalid file type. Only PDFs are allowed."
   }
   ```
+
+* **`413 Content Too Large` — Over 5 MB**
+
+* **`422 Unprocessable Entity` — Missing field or invalid `session_id`**
 
 * **`500 Internal Server Error` — Extraction or Indexing Failure**
   ```json
@@ -91,7 +97,7 @@ const result = await response.json();
 ---
 
 ### 3.2 Conversational Retrieval (Chat)
-Retrieves the top-k most relevant text chunks from the session's vector namespace, constructs an augmented prompt, and queries Google Gemini for a grounded answer.
+Retrieves the 8 most relevant text chunks from the session's vector namespace (up to 100 for questions about the whole document), constructs an augmented prompt, and queries Google Gemini for a grounded answer.
 
 * **Method:** `POST`
 * **Path:** `/chat`
@@ -101,18 +107,30 @@ Retrieves the top-k most relevant text chunks from the session's vector namespac
 ```json
 {
   "question": "string (non-empty query string)",
-  "session_id": "string (the session namespace where vectors reside)"
+  "session_id": "string (the session namespace where vectors reside)",
+  "history": [{ "role": "user | ai", "content": "string" }],
+  "whole_document": false
 }
 ```
+
+* `history` (optional, max 20): earlier messages, oldest first. Lets follow-ups like "explain the second point" work.
+* `whole_document` (optional): always read the whole document. If left out, the backend decides from the question, so a typed "summarize this" is covered too.
 
 #### Responses
 
 * **`200 OK` — Answer Generated**
   ```json
   {
-    "answer": "According to section 4 of the document, the agreement terminates on December 31, 2026."
+    "answer": "The agreement terminates on December 31, 2026 [2].",
+    "sources": [
+      { "id": 2, "content": "Full text of the cited passage", "page": 1, "end_page": 2, "metadata": { "start_index": 1800, "page": 1, "end_page": 2 } }
+    ],
+    "follow_ups": ["Can the agreement be renewed?", "What notice is required?"]
   }
   ```
+  `sources` holds only the passages the answer cites. `id` matches the citation number. `page` and `end_page` are the pages the passage starts and ends on, counted from 1.
+
+* **`404 Not Found` — No document stored for this session**
 
 * **`422 Unprocessable Entity` — Missing or Invalid Payload**
   ```json
@@ -130,7 +148,7 @@ Retrieves the top-k most relevant text chunks from the session's vector namespac
 * **`500 Internal Server Error` — Pinecone/LLM Failure**
   ```json
   {
-    "detail": "CRITICAL ERROR: Connection timeout contacting Pinecone vector index."
+    "detail": "[Underlying error detail]"
   }
   ```
 
@@ -158,7 +176,41 @@ const { answer } = await response.json();
 
 ---
 
-### 3.3 Backend Keepalive / Cold-Start Probe
+### 3.3 Streaming Chat
+Same request body and errors as `POST /chat`, but the answer is sent while it is generated. The frontend uses this endpoint.
+
+* **Method:** `POST`
+* **Path:** `/chat/stream`
+* **Response `200 OK`:** `text/event-stream`
+  ```text
+  data: {"delta": "The agreement terminates "}
+
+  data: {"delta": "on December 31, 2026 [2]."}
+
+  data: {"sources": [{"id": 2, "content": "...", "metadata": {}}], "follow_ups": ["..."]}
+
+  data: [DONE]
+  ```
+  If generation fails part-way, the stream ends with `data: {"error": "..."}` instead. A stream that ends without `[DONE]` is incomplete.
+
+---
+
+### 3.4 Session Teardown
+Deletes all vectors stored for a session. Called when the user changes PDF. Sessions older than 24 hours are also deleted after the next upload.
+
+* **Method:** `DELETE`
+* **Path:** `/session/{session_id}`
+* **Responses:** `200 OK`, `404 Not Found` if nothing is stored for the session
+  ```json
+  {
+    "message": "Session namespace successfully flushed.",
+    "session_id": "session-173000-abc123"
+  }
+  ```
+
+---
+
+### 3.5 Backend Keepalive / Cold-Start Probe
 Lightweight, resource-free health probe used by frontend polling to initiate spin-up of idle cloud containers.
 
 * **Method:** `GET`
@@ -179,32 +231,7 @@ Lightweight, resource-free health probe used by frontend polling to initiate spi
 
 The following endpoints are specified for future phases of the project:
 
-### 4.1 Streaming Chat (`POST /chat/stream`)
-Returns a Server-Sent Events (SSE) stream of token deltas for real-time typewriter UI rendering.
-* **Content-Type:** `text/event-stream`
-* **Payload:** Same as `POST /chat`
-* **Event Format:**
-  ```text
-  data: {"delta": "According "}
-  data: {"delta": "to "}
-  data: {"delta": "section "}
-  ...
-  data: [DONE]
-  ```
-
-### 4.2 Session Teardown (`DELETE /session/{session_id}`)
-Flushes all vectors stored under the specified session namespace in Pinecone to minimize storage costs and maintain database hygiene.
-* **Method:** `DELETE`
-* **Path:** `/session/{session_id}`
-* **Response `200 OK`:**
-  ```json
-  {
-    "message": "Session namespace successfully flushed.",
-    "session_id": "session-173000-abc123"
-  }
-  ```
-
-### 4.3 Deep Health Check (`GET /health`)
+### 4.1 Deep Health Check (`GET /health`)
 Evaluates operational readiness of all downstream dependencies (Pinecone index connectivity, Gemini API reachability).
 * **Method:** `GET`
 * **Path:** `/health`

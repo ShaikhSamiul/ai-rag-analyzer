@@ -6,9 +6,10 @@ The backend service for the **AI-Powered RAG Document Analyzer** is built with F
 
 ## 1. Core Responsibilities
 
-1. **Document Ingestion (`POST /upload`):** Accepts PDF uploads, extracts digital text using PyPDF2, segments content using `RecursiveCharacterTextSplitter`, generates vector embeddings via `gemini-embedding-001`, and uploads them to Pinecone partitioned by `session_id`.
-2. **Contextual Retrieval & Synthesis (`POST /chat`):** Performs similarity search against the session namespace in Pinecone, formats retrieved contexts, and prompts Google's Gemini LLM to synthesize a grounded answer.
-3. **Container Keepalive (`GET /wakeup`):** Provides a minimal endpoint to wake up serverless/free-tier hosting instances (such as Render) during client load.
+1. **Document Ingestion (`POST /upload`):** Accepts PDF uploads, extracts each page's text using PyPDF2, segments content using `RecursiveCharacterTextSplitter`, generates vector embeddings via `gemini-embedding-001`, and uploads them to Pinecone partitioned by `session_id`. Also suggests three questions about the document, and deletes sessions older than 24 hours.
+2. **Contextual Retrieval & Synthesis (`POST /chat/stream`, or `POST /chat` for a single JSON response):** Works out whether the question needs the whole document, performs similarity search against the session namespace in Pinecone, formats retrieved contexts, and prompts Google's Gemini LLM to synthesize a grounded answer.
+3. **Session Teardown (`DELETE /session/{session_id}`):** Deletes a session's vectors.
+4. **Container Keepalive (`GET /wakeup`):** Provides a minimal endpoint to wake up serverless/free-tier hosting instances (such as Render) during client load.
 
 ---
 
@@ -60,7 +61,13 @@ uvicorn main:app --reload --host 127.0.0.1 --port 8000
 .\venv\Scripts\python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### 4.3 Interactive API Documentation
+### 4.3 Run Tests
+```powershell
+pip install -r requirements-dev.txt
+pytest
+```
+
+### 4.4 Interactive API Documentation
 * **Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 * **ReDoc:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
 

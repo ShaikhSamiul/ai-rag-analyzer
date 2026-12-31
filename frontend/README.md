@@ -10,27 +10,28 @@ The component tree is structured as follows:
 
 ```mermaid
 graph TD
-    App[App.jsx<br/>Global State Coordinator]
+    App[App.jsx<br/>Current session]
     App --> ServerStatusBanner[ServerStatusBanner.jsx<br/>Cold Start Monitor]
     App --> FileUpload[FileUpload.jsx<br/>Drag & Drop PDF Ingestion]
-    App --> ChatInterface[ChatInterface.jsx<br/>Conversational RAG Chat]
+    App --> ChatInterface[ChatInterface.jsx<br/>Conversation]
+    ChatInterface --> Answer[Answer.jsx<br/>Markdown & citations]
+    ChatInterface --> PassagesPanel[PassagesPanel.jsx<br/>Pages & passages]
+    ChatInterface --> QuestionEditor[QuestionEditor.jsx<br/>Edit the last question]
+    PassagesPanel --> PdfPages[PdfPages.jsx<br/>PDF with the passage marked]
 ```
 
 ### Component Breakdown
-* **`App.jsx`:** Holds top-level coordination state:
-  * `isFileProcessed (boolean)`: Controls whether chat input is unlocked and whether upload button switches to "Upload New Document".
-  * `sessionId (string)`: Unique session key used to isolate Pinecone vector queries for the current document.
-* **`ServerStatusBanner.jsx`:** Mounts on page load and pings `GET /wakeup` on the Render backend. If the backend does not respond within 3 seconds, a warning banner alerts the user to wait during container spin-up.
-* **`FileUpload.jsx`:**
-  * Handles drag-and-drop or file picker selection.
-  * Enforces client-side validation (max 5MB file size limit, `application/pdf` MIME check).
-  * Sends `multipart/form-data` to `POST /upload`.
-  * Emits `onProcessSuccess(sessionId)` when vectorization completes.
-* **`ChatInterface.jsx`:**
-  * Maintains the local message list (`[{ role: 'user' | 'ai', text }]`).
-  * Features optimistic UI message rendering.
-  * Auto-scrolls to the newest message via an anchored React `useRef`.
-  * Dispatches queries to `POST /chat` with the current `session_id`.
+* **`App.jsx`:** Holds the current PDF (`{ sessionId, name, questions }`) and shows either the upload screen or the chat. Restores both after a reload, and deletes the session when the user changes PDF.
+* **`ServerStatusBanner.jsx`:** Pings `GET /wakeup` on page load and shows a notice if the backend takes longer than 3 seconds.
+* **`FileUpload.jsx`:** Drag-and-drop or file picker. Checks type and size (5 MB), then sends the file to `POST /upload` straight away. Can be cancelled.
+* **`ChatInterface.jsx`:** Message list, question box, and export, clear and change actions. Streams answers from `POST /chat/stream`.
+* **`Answer.jsx`:** Renders an answer's markdown and turns `[1]` into a button that opens the passage.
+* **`QuestionEditor.jsx`:** Turns the last question into a box, so it can be corrected and asked again.
+* **`PassagesPanel.jsx`:** Where an answer comes from: the PDF's pages, or the text of each passage. A column on wide screens, a sheet on small ones.
+* **`PdfPages.jsx`:** Draws the pages near the visible area with PDF.js and marks the cited passage. Loaded on demand, because the viewer is large. `vite.config.js` copies the fonts and decoders it needs to `/pdfjs/`.
+* **`lib/`:** Backend calls, citation parsing, passage marking, reload storage, markdown export, and motion helpers.
+
+Keyboard: `/` or `Ctrl+K` focuses the question box, `Ctrl+B` shows or hides the PDF, and `Escape` returns from a passage to its citation.
 
 ---
 
@@ -56,20 +57,17 @@ Run the following commands from the `frontend/` directory:
 | `npm run dev` | Launches the local Vite development server with HMR at `http://localhost:5173` |
 | `npm run build` | Compiles the production-ready bundle into the `dist/` directory |
 | `npm run preview` | Locally serves the compiled production build from `dist/` |
+| `npm test` | Runs the unit tests in `src/lib/` |
 | `npm run lint` | Runs ESLint to check for code quality and React hook rules |
 
 ---
 
 ## 4. Styling Architecture
 
-* **`App.css`:** Contains layout rules, responsive breakpoints (`@media (max-width: 768px)`), drop-zone styles, and base typography.
-* **Component-Level Styles:** Key dynamic layout styles (such as chat bubble colors, scroll windows, and toast overlays) are styled using semantic inline styles to maintain encapsulation without requiring heavy external CSS libraries.
+All styles are in `App.css`. Colours are tokens at the top of the file, with dark values under `prefers-color-scheme: dark`. Highlighter yellow (`--mark`) is the only accent, kept for citations and the text they point to. The font, Instrument Sans, is served from `src/assets/`.
 
----
-
-## 5. Planned Enhancements (Roadmap)
-
-Refer to [ROADMAP.md](../ROADMAP.md) for details on planned frontend improvements:
-* **Markdown Rendering:** Integration of `react-markdown` to format lists, bold text, and code snippets returned by Gemini.
-* **Streaming Responses:** Replacing synchronous fetch with `ReadableStream` reader for real-time token streaming.
-* **Session Reset without Reload:** Resetting state internally rather than triggering `window.location.reload()`.
+### Motion
+* Durations and the single easing curve are tokens (`--ease`, `--quick`, `--move`) in `App.css`.
+* Screen changes use the browser's View Transitions through `withTransition` in `lib/motion.js`. Browsers without it switch instantly.
+* `useSmoothText` evens out streamed text, and `useFollowScroll` keeps the latest text in view until the reader scrolls up.
+* With "reduce motion" turned on in the system settings, everything changes instantly.
