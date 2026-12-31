@@ -5,6 +5,7 @@ import ChatInterface from './components/ChatInterface';
 import ErrorBoundary from './components/ErrorBoundary';
 import ServerStatusBanner from './components/ServerStatusBanner';
 import { deleteSession, uploadPdf } from './lib/api';
+import { SAMPLE_ID } from './lib/sample';
 import { clearSession, createSessionId, loadPdf, loadSession, removeOldPdfs, removePdf, saveSession, storePdf } from './lib/session';
 import { withTransition } from './lib/motion';
 
@@ -22,14 +23,14 @@ export default function App() {
   // After a reload, pick up where the tab left off
   useEffect(() => {
     const restored = loadSession();
-    if (restored) loadPdf(restored.sessionId).then(setFile);
+    if (restored) loadPdf(restored).then(setFile);
     removeOldPdfs();
   }, []);
 
   const handleReady = ({ sessionId, questions, file: uploaded }) => {
     const ready = { sessionId, questions, name: uploaded.name };
     saveSession({ ...ready, messages: [] });
-    storePdf(sessionId, uploaded);
+    if (sessionId !== SAMPLE_ID) storePdf(sessionId, uploaded);
     withTransition(() => {
       setPdf(ready);
       setFile(uploaded);
@@ -37,7 +38,7 @@ export default function App() {
   };
 
   const handleChangePdf = () => {
-    deleteSession(pdf.sessionId);
+    if (pdf.sessionId !== SAMPLE_ID) deleteSession(pdf.sessionId);
     clearSession(pdf.sessionId);
     withTransition(() => setPdf(null));
   };
@@ -55,7 +56,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <ServerStatusBanner />
+      <ServerStatusBanner isSampleOffered={!pdf} />
       {pdf ? (
         <ChatInterface
           sessionId={pdf.sessionId}

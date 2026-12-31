@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { linkCitations, tidyPartial } from '../lib/citations';
+import { linkCitations, plainCitations, tidyPartial } from '../lib/citations';
 import { useSmoothText } from '../lib/motion';
 
 /** Button that copies text and confirms it for two seconds. */
@@ -33,28 +33,31 @@ function CodeBlock({ node, children }) {
 }
 
 /**
- * Renders an answer's markdown, with citations as buttons that open their passage.
+ * Renders an answer's markdown, with citations as buttons that open their sentences in the PDF.
  * Memoised so finished answers don't re-render (and lose focus) while another one streams.
  *
  * @param {Object} props
  * @param {string} props.messageId - ID of the answer, passed back when a citation is opened.
  * @param {string} props.text - Markdown text of the answer.
- * @param {Function} props.onCite - Called with (messageId, passageId, button).
+ * @param {Function} props.onCite - Called with (messageId, passageId, button, labels of the cited sentences).
  */
 const AnswerText = memo(function AnswerText({ messageId, text, onCite }) {
   const components = useMemo(() => ({
     a: ({ href, children }) => {
-      const passageId = Number(href?.match(/^#cite-(\d+)$/)?.[1]);
+      const [, passageId, labels] = href?.match(/^#cite-(\d+)((?:-[a-z]+)*)$/) ?? [];
       if (!passageId) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
       return (
-        <button
-          type="button"
-          className="citation"
-          aria-label={`Show passage ${passageId}`}
-          onClick={(e) => onCite(messageId, passageId, e.currentTarget)}
-        >
-          {passageId}
-        </button>
+        <span className="cited-word">
+          {children.slice(0, -passageId.length)}
+          <button
+            type="button"
+            className="citation"
+            aria-label={`Show passage ${passageId}`}
+            onClick={(e) => onCite(messageId, Number(passageId), e.currentTarget, labels.match(/[a-z]+/g))}
+          >
+            {passageId}
+          </button>
+        </span>
       );
     },
     pre: CodeBlock,
@@ -73,7 +76,7 @@ const AnswerText = memo(function AnswerText({ messageId, text, onCite }) {
  * @param {Object} props
  * @param {Object} props.message - The answer message.
  * @param {boolean} props.isLast - Whether this is the latest answer.
- * @param {Function} props.onCite - Called with (messageId, passageId, button).
+ * @param {Function} props.onCite - Called with (messageId, passageId, button, labels). Without labels it is the whole passage.
  * @param {Function} props.onRetry - Asks the question again.
  * @param {Function} [props.onReupload] - Uploads the PDF again and asks the question again. Missing without a PDF.
  * @param {Function} props.onEdit - Called with the button that was clicked, to edit the question.
@@ -102,7 +105,7 @@ export default function Answer({ message, isLast, onCite, onRetry, onReupload, o
           {message.status === 'stopped' && <p className="answer-status">You stopped this answer.</p>}
           {message.status === 'error' && (
             <p className="error">
-              {message.text ? 'The rest of this answer didn’t arrive.' : 'This question didn’t get an answer.'} Try again.
+              {message.notice ?? `${message.text ? 'The rest of this answer didn’t arrive.' : 'This question didn’t get an answer.'} Try again.`}
             </p>
           )}
           {message.status === 'missing' && (
@@ -122,9 +125,9 @@ export default function Answer({ message, isLast, onCite, onRetry, onReupload, o
                 {message.sources.length === 1 ? 'Show passage' : `Show ${message.sources.length} passages`}
               </button>
             )}
-            {message.text && <CopyButton getText={() => message.text} label="Copy answer" />}
+            {message.text && <CopyButton getText={() => plainCitations(message.text)} label="Copy answer" />}
             {isLast && message.status !== 'missing' && (
-              <button type="button" className="text-button" onClick={onRetry}>Try again</button>
+              <button type="button" className="text-button" onClick={onRetry}>{message.isSaved ? 'Ask it live' : 'Try again'}</button>
             )}
             {isLast && message.status === 'missing' && onReupload && (
               <button type="button" className="text-button" onClick={onReupload}>Read it again</button>

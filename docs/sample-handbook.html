@@ -1,0 +1,158 @@
+<!doctype html>
+<!--
+  The source of the sample PDF. After changing it, print it to a PDF and update the saved answers, from the project's root folder:
+
+    & "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless --no-pdf-header-footer --print-to-pdf="$PWD\frontend\public\sample.pdf" "$PWD\docs\sample-handbook.html"
+    cd backend
+    python make_sample.py
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quillfern staff handbook</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..700&display=block">
+<style>
+  @page { size: A4; margin: 19mm 20mm 18mm; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 400 12.5pt/1.45 'Source Serif 4', serif; color: #1b1f1d; font-variant-numeric: lining-nums; }
+  .cover { padding: 6mm 0 9mm; border-bottom: 1.5pt solid #24523f; margin-bottom: 8mm; }
+  .cover p { font-size: 15pt; }
+  .cover .brand { color: #24523f; font-weight: 650; }
+  h1 { font-size: 45pt; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin: 2mm 0 5mm; }
+  .notice { margin-bottom: 8mm; padding: 4mm 5mm; background: #e8efe9; }
+  h2 { font-size: 18pt; font-weight: 600; line-height: 1.2; margin: 9mm 0 3mm; color: #24523f; break-after: avoid; }
+  p { margin-bottom: 2.6mm; orphans: 3; widows: 3; }
+  table { width: 100%; border-collapse: collapse; margin: 1mm 0 5mm; break-inside: avoid; }
+  th, td { padding: 1.9mm 4mm 1.9mm 0; border-bottom: 0.6pt solid #b9c4bd; text-align: left; vertical-align: top; }
+  th { font-weight: 650; border-bottom-color: #24523f; }
+  td:first-child, th:first-child { width: 58%; }
+  .three td:first-child, .three th:first-child { width: 50%; }
+  p:has(+ table) { break-after: avoid; }
+</style>
+</head>
+<body>
+<header class="cover">
+  <p class="brand">Quillfern</p>
+  <h1>Staff handbook</h1>
+  <p>January 2027</p>
+</header>
+
+<p class="notice">Quillfern is a made-up company. This handbook was written as a sample, so that you can try asking questions about a PDF.</p>
+
+<h2 style="margin-top:0">Welcome</h2>
+<p>Quillfern makes notebooks, envelopes and writing paper in a former wool mill. Sixty-two people work here, and shops in eleven countries sell what we make.</p>
+<p>This handbook explains what you can expect from us, and what we expect from you. It applies to everyone with an employment contract, full-time or part-time. If your contract says something different, your contract counts.</p>
+
+<h2>Who to ask</h2>
+<table class="three">
+  <tr><th>Your question is about</th><th>Ask</th><th>Extension</th></tr>
+  <tr><td>Holidays, contracts and pay</td><td>People team</td><td>14</td></tr>
+  <tr><td>Laptops, phones and accounts</td><td>IT help desk</td><td>22</td></tr>
+  <tr><td>Travel costs and receipts</td><td>Finance team</td><td>31</td></tr>
+  <tr><td>Accidents and first aid</td><td>Safety team</td><td>40</td></tr>
+</table>
+
+<h2>1. Working hours</h2>
+<p>1.1 A full-time week is 37.5 hours, from Monday to Friday. You decide when you start and finish, as long as people can reach you between 10:00 and 15:00. In the press hall, the shift plan applies instead. It is published three weeks ahead.</p>
+<p>1.2 If you work for more than six hours, take a break of at least 30 minutes. Breaks are not paid.</p>
+<p>1.3 Agree overtime with your team lead before you work it. You get it back as time off within three months, hour for hour. Overtime on a Sunday or a public holiday counts double.</p>
+<p>1.4 If you work part-time, you have the same rights as your full-time colleagues, in proportion to your hours. After a year with us, you can ask to change your hours. We answer within four weeks. If we say no, we tell you why.</p>
+
+<h2>2. Working from home and abroad</h2>
+<p>2.1 If your work allows it, you can work from home up to three days a week. Each team chooses one day on which everyone comes in. New colleagues work at the mill for their first four weeks.</p>
+<p>2.2 We pay 350 euros once towards a desk, a chair or a screen for your home. If you leave within a year of buying it, you pay back half.</p>
+<p>2.3 You can work from another country for up to 20 working days per calendar year. Ask the people team at least six weeks ahead, because they have to check the tax and insurance rules. You need the right to work in that country, and we do not approve places with an official travel warning.</p>
+
+<h2>3. Holidays</h2>
+<p>3.1 You have 27 days of paid holiday a year, plus public holidays. After five years with us, you have 30 days.</p>
+<p>3.2 The mill is closed from 24 December to 1 January. Four of your holiday days are set aside for this.</p>
+<p>3.3 Ask your team lead for holiday at least two weeks ahead. For more than ten working days in a row, ask six weeks ahead. You get an answer within five working days.</p>
+<p>3.4 You can take up to five unused days into the next year. Use them by 31 March, or they expire. Days that you could not take because of parental leave or a long illness stay valid until the end of that year.</p>
+<p>3.5 If you fall ill during a holiday, you get those days back. Tell your team lead on the first day of the illness, and send the people team a doctor’s note within three working days of your return. Without a note, the days count as holiday.</p>
+
+<h2>4. Other paid leave</h2>
+<p>4.1 You also get paid time off for these events:</p>
+<table>
+  <tr><th>Event</th><th>Paid leave</th></tr>
+  <tr><td>Your wedding</td><td>2 days</td></tr>
+  <tr><td>Moving house</td><td>1 day a year</td></tr>
+  <tr><td>Death of a partner, parent or child</td><td>5 days</td></tr>
+  <tr><td>Death of another relative or a close friend</td><td>1 day</td></tr>
+  <tr><td>Voluntary work</td><td>2 days a year</td></tr>
+  <tr><td>Jury service</td><td>As long as it lasts</td></tr>
+</table>
+<p>4.2 If your child is under 12 and ill, you can take up to ten paid days a year to look after them. Single parents can take up to 20.</p>
+<p>4.3 After five years with us, you can take an unpaid break of up to six months. Ask at least four months ahead. We keep your job open for you.</p>
+
+<h2>5. Illness</h2>
+<p>5.1 If you are too ill to work, tell your team lead by 9:30 on the first day. A message is enough, and you do not have to say what is wrong.</p>
+<p>5.2 We need a doctor’s note from the fourth day of an illness. Weekends count.</p>
+<p>5.3 You get your full salary for the first six weeks of an illness. From the seventh week to the end of the 26th week, you get 70 percent.</p>
+<p>5.4 After more than four weeks away, you can come back step by step. We agree on a plan together. It usually starts at half of your normal hours.</p>
+
+<h2>6. Parental leave</h2>
+<p>6.1 Each parent gets 18 weeks of leave at full pay after a birth or an adoption. You can split it into up to three parts and take it any time in the first 18 months.</p>
+<p>6.2 Tell the people team at least 12 weeks before your leave starts.</p>
+<p>6.3 In your first four weeks back, you work 80 percent of your hours for your full salary.</p>
+
+<h2>7. Travel and expenses</h2>
+<p>7.1 Take the train if the journey takes up to six hours. For longer journeys you can fly, in economy class.</p>
+<p>7.2 We pay back what you spend on a work trip, up to these limits:</p>
+<table>
+  <tr><th>Expense</th><th>Limit</th></tr>
+  <tr><td>Hotel, per night</td><td>140 euros</td></tr>
+  <tr><td>Hotel in London, Paris or Zurich, per night</td><td>190 euros</td></tr>
+  <tr><td>Meals, per day</td><td>45 euros</td></tr>
+  <tr><td>Meal with a customer, per person</td><td>60 euros</td></tr>
+  <tr><td>Your own car, per kilometer</td><td>0.35 euros</td></tr>
+  <tr><td>Train</td><td>Second class, or first class for more than four hours</td></tr>
+  <tr><td>Taxi</td><td>Only after 22:00 or with heavy samples</td></tr>
+</table>
+<p>7.3 Send your receipts to the finance team within 30 days of the trip. You get the money with your next salary. We do not pay claims that are more than 90 days old.</p>
+<p>7.4 For anything above 500 euros, you need your team lead’s approval before you buy it.</p>
+<p>7.5 We do not pay for alcohol, fines or the travel of a companion.</p>
+
+<h2>8. Equipment and data</h2>
+<p>8.1 You get a laptop, and a phone if your job needs one. Laptops are replaced after four years.</p>
+<p>8.2 If a device is lost or stolen, tell the IT help desk within 24 hours, so that they can lock it. The first time, you pay nothing. After that, we can ask you to pay up to 200 euros.</p>
+<p>8.3 Keep your passwords in the password manager. Never send them by email or chat.</p>
+<p>8.4 Customer data stays on company devices. Do not copy it to private accounts, and do not paste it into online tools that the IT help desk has not approved.</p>
+
+<h2>9. At the mill</h2>
+<p>9.1 In the press hall, always wear hearing protection and closed shoes. Scarves and long necklaces are not allowed near the machines.</p>
+<p>9.2 Report every accident to the safety team on the same day, even a small one. There is a first-aid box next to each exit.</p>
+<p>9.3 Dogs are welcome in the offices on Fridays, up to three at a time. Put your dog on the list at reception by Wednesday. Dogs are never allowed in the press hall.</p>
+<p>9.4 Visitors sign in at reception and stay with the person they are visiting.</p>
+
+<h2>10. Training and second jobs</h2>
+<p>10.1 You have 1,200 euros and five working days a year for training. What you do not use does not carry over.</p>
+<p>10.2 If you leave within 12 months of a course that cost more than 1,000 euros, you pay back half of the price.</p>
+<p>10.3 You can have a second job if it does not affect your work here. Tell the people team before you start. You cannot work for another paper maker.</p>
+
+<h2>11. Pay and pension</h2>
+<p>11.1 Salaries are paid on the 25th of each month. If that is not a working day, they are paid on the last working day before it.</p>
+<p>11.2 We review every salary in March. Changes apply from 1 April.</p>
+<p>11.3 We pay 6 percent of your salary into your pension from your first day. If you pay in at least 4 percent yourself, we raise our share to 8 percent.</p>
+<p>11.4 You get 40 percent off everything we make, up to 300 euros a year. The discount is for you and for presents, not for resale.</p>
+
+<h2>12. Problems and complaints</h2>
+<p>12.1 If something is wrong, talk to your team lead first. If the problem is your team lead, go straight to the people team.</p>
+<p>12.2 You can complain in writing at any time. We confirm it within three working days and answer within 15. Nobody may treat you worse because you complained.</p>
+
+<h2>13. Leaving Quillfern</h2>
+<p>13.1 The notice period is the same for you and for us. It depends on how long you have worked here:</p>
+<table>
+  <tr><th>Time at Quillfern</th><th>Notice period</th></tr>
+  <tr><td>First six months</td><td>2 weeks</td></tr>
+  <tr><td>Six months to two years</td><td>1 month</td></tr>
+  <tr><td>Two to five years</td><td>2 months</td></tr>
+  <tr><td>More than five years</td><td>3 months</td></tr>
+</table>
+<p>13.2 Send your notice to the people team by letter or email. The period starts on the first day of the next month. In your first six months, it starts on the next day.</p>
+<p>13.3 We pay out unused holidays with your last salary.</p>
+<p>13.4 Return your laptop, phone and keys on your last day. You get a written reference within two weeks.</p>
+
+<h2>Changes to this handbook</h2>
+<p>We update this handbook every January. If a rule changes during the year, we tell everyone at least four weeks before it applies.</p>
+</body>
+</html>

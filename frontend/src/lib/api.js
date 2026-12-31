@@ -1,5 +1,9 @@
 const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL;
 
+/** An error with a notice that can be shown to the user. */
+const explainedError = (notice, details) => Object.assign(new Error(notice), { notice, ...details });
+const unreachable = () => explainedError("Couldn't reach the server. Check your connection and try again.");
+
 /** Reads a server-sent event stream, passing each JSON payload to onEvent. */
 export async function readEvents(body, onEvent) {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
@@ -20,8 +24,8 @@ export async function readEvents(body, onEvent) {
 }
 
 /**
- * Uploads a PDF and resolves to the server's reply. Throws an Error whose message is safe to show to
- * the user, with isFinal set if trying the same PDF again won't help.
+ * Uploads a PDF and resolves to the server's reply. The error always has a notice, and isFinal set if
+ * trying the same PDF again won't help.
  */
 export async function uploadPdf(file, sessionId, signal) {
   const formData = new FormData();
@@ -32,19 +36,20 @@ export async function uploadPdf(file, sessionId, signal) {
   try {
     response = await fetch(`${API_BASE_URL}/upload`, { method: 'POST', body: formData, signal });
   } catch {
-    throw new Error("Couldn't reach the server. Check your connection and try again.");
+    throw unreachable();
   }
   if (response.ok) return response.json();
 
   const { detail } = await response.json().catch(() => ({}));
-  const isFinal = response.status < 500 && typeof detail === 'string';
-  const message = isFinal ? detail : "This PDF couldn't be read. Try again, or use another PDF.";
-  throw Object.assign(new Error(message), { isFinal });
+  const isExplained = response.status < 500 && typeof detail === 'string';
+  throw explainedError(isExplained ? detail : "This PDF couldn't be read. Try again, or use another PDF.", {
+    isFinal: isExplained && response.status !== 429, // Usage limits pass with time
+  });
 }
 
 /**
  * Asks a question and reports the answer piece by piece through onEvent.
- * The error has isMissing set if the server no longer has the PDF.
+ * The error has isMissing set if the server no longer has the PDF, and a notice if the user can be told why.
  */
 export async function streamChat(request, signal, onEvent) {
   const response = await fetch(`${API_BASE_URL}/chat/stream`, {
@@ -52,7 +57,8 @@ export async function streamChat(request, signal, onEvent) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
     signal,
-  });
+  }).catch(() => { throw unreachable(); });
+  if (response.status === 429) throw explainedError((await response.json()).detail);
   if (!response.ok) {
     throw Object.assign(new Error(`Chat request failed (${response.status})`), { isMissing: response.status === 404 });
   }

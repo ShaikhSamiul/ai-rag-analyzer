@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { sentencesToMark } from '../lib/citations';
 import { drawPage, locatePassage, openPdf } from '../lib/pdf';
 
 /** One page, drawn only while it is near the visible area so long PDFs stay light. */
@@ -63,8 +64,8 @@ function Page({ page, number, width, height, drawnWidth, marks }) {
  *
  * @param {Object} props
  * @param {Blob} props.file - The PDF.
- * @param {{content: string, page: number, end_page: number}} [props.passage] - The passage to show.
- * @param {Object} [props.selection] - Changes each time a passage is opened, so opening it again scrolls back to it.
+ * @param {{content: string, sentences: Object, page: number, end_page: number}} [props.passage] - The passage to show.
+ * @param {Object} [props.selection] - The citation that was opened. A new object each time, so opening it again scrolls back.
  * @param {boolean} props.isZoomed - Shows the pages wider than the column.
  * @param {Object} props.scrollerRef - The scrolling element around the pages.
  */
@@ -106,7 +107,7 @@ export default function PdfPages({ file, passage, selection, isZoomed, scrollerR
   useEffect(() => {
     if (!pages || !passage) return;
     let isCurrent = true;
-    locatePassage(pages, passage).then((marks) => {
+    locatePassage(pages, passage, sentencesToMark(passage, selection)).then((marks) => {
       if (!isCurrent) return;
       setFound((previous) => ({ marks, count: (previous?.count ?? 0) + 1 }));
       const pageNumber = Object.keys(marks)[0] ?? passage.page ?? 1;

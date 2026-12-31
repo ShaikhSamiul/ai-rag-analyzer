@@ -4,8 +4,11 @@ import { wakeServer } from '../lib/api';
 /**
  * Pings the Render backend on load. If it takes longer than 3 seconds to respond
  * (a free-tier cold start), shows a notice until it does, then briefly confirms it is ready.
+ *
+ * @param {Object} props
+ * @param {boolean} props.isSampleOffered - Whether the screen offers the sample, which doesn't need the server.
  */
-export default function ServerStatusBanner() {
+export default function ServerStatusBanner({ isSampleOffered }) {
   const [status, setStatus] = useState(null); // 'starting' | 'ready'
 
   useEffect(() => {
@@ -30,7 +33,7 @@ export default function ServerStatusBanner() {
           <p>
             {status === 'ready'
               ? 'The server is ready.'
-              : 'The server is starting up. This can take about a minute.'}
+              : `The server is starting up, which can take about a minute.${isSampleOffered ? ' The sample PDF works right away.' : ''}`}
           </p>
         </div>
       )}

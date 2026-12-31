@@ -1,5 +1,7 @@
 // Keeps the current PDF and chat through a reload. The chat is in sessionStorage, so it goes when the tab
 // closes. The PDF is too big for that, so it is in the browser's cache, and removed after a day.
+import { SAMPLE_ID, fetchSample } from './sample';
+
 const SESSION_KEY = 'session';
 const PDF_CACHE = 'pdfs';
 const LIFETIME_MS = 24 * 60 * 60 * 1000; // Same as SESSION_LIFETIME_HOURS in backend/main.py
@@ -41,12 +43,14 @@ export async function storePdf(sessionId, file) {
   }
 }
 
-/** Resolves to the stored PDF, or null if it is gone. */
-export async function loadPdf(sessionId) {
+/** Resolves to the session's PDF, or null if it is gone. */
+export async function loadPdf({ sessionId, name }) {
   try {
+    if (sessionId === SAMPLE_ID) return await fetchSample();
     const cache = await caches.open(PDF_CACHE);
     const response = await cache.match(pdfUrl(sessionId));
-    return response ? await response.blob() : null;
+    // With its name, because the server refuses files that don't end in .pdf
+    return response ? new File([await response.blob()], name, { type: 'application/pdf' }) : null;
   } catch {
     return null;
   }

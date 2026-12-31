@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { pageLabel, sentencesToMark, splitPassage } from '../lib/citations';
 
 const PagesUnavailable = () => (
   <p className="passages-empty">The page view didn’t load. Reload to try again, or choose Passages to read the text.</p>
@@ -13,15 +14,15 @@ const PdfPages = lazy(() => import('./PdfPages').catch((error) => {
 
 /**
  * Column beside the conversation showing where an answer comes from: the PDF's own pages with
- * the cited passage highlighted, or the text of every cited passage.
+ * the cited sentences highlighted, or the text of every cited passage.
  * On small screens it becomes a sheet over the conversation.
  *
  * @param {Object} props
  * @param {Blob|null} [props.file] - The PDF. Undefined while it loads, null if the browser no longer has it.
  * @param {string} [props.question] - The question the passages belong to.
- * @param {Array<{id: number, content: string, page: number}>} props.passages - Passages cited by the answer.
+ * @param {Array<{id: number, content: string, sentences: Object, page: number}>} props.passages - Passages cited by the answer.
  * @param {string} [props.answerId] - The answer the passages belong to.
- * @param {{passageId: number}|null} props.selection - The passage the reader opened.
+ * @param {{passageId: number, labels: string[]}|null} props.selection - The citation or passage the reader opened.
  * @param {Function} props.onSelect - Called with a passage's id.
  * @param {boolean} props.isOpen - Stays mounted while closed so it can slide both ways.
  * @param {Function} props.onClose - Hides the panel.
@@ -41,20 +42,26 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
   useEffect(() => {
     if (!selection || !isOpen) return;
     const passage = document.getElementById(`passage-${selection.passageId}`);
-    passage?.scrollIntoView({ block: 'nearest' });
+    (passage?.querySelector('mark') ?? passage)?.scrollIntoView({ block: 'center' });
     tabsRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!document.activeElement.closest('.passages')) (passage ?? bodyRef.current).focus({ preventScroll: true });
   }, [selection, isOpen, view]);
 
-  // Keeps the same lines in view, starting from the left edge of the marked text
+  // Keeps the marked text where it is, or the middle of the view if the mark isn't visible.
+  // Starts from the left edge of the marked text
   const toggleZoom = () => {
     const body = bodyRef.current;
+    const mark = body.querySelector('.pdf-mark');
+    const view = body.getBoundingClientRect();
+    const markTop = mark ? mark.getBoundingClientRect().top - view.top : -1;
     const middle = (body.scrollTop + body.clientHeight / 2) / body.scrollHeight;
     flushSync(() => setIsZoomed(!isZoomed));
-    const mark = body.querySelector('.pdf-mark');
+    const zoomed = mark?.getBoundingClientRect();
     body.scrollTo({
-      top: middle * body.scrollHeight - body.clientHeight / 2,
-      left: mark ? body.scrollLeft + mark.getBoundingClientRect().left - body.getBoundingClientRect().left - 24 : 0,
+      top: markTop >= 0 && markTop < body.clientHeight
+        ? body.scrollTop + zoomed.top - view.top - markTop
+        : middle * body.scrollHeight - body.clientHeight / 2,
+      left: mark ? body.scrollLeft + zoomed.left - view.left - 24 : 0,
       behavior: 'instant',
     });
   };
@@ -80,16 +87,16 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
 
       {view === 'pages' && passages.length > 0 && (
         <div key={answerId} ref={tabsRef} className="cited" role="group" aria-label="Passages cited in the answer">
-          {passages.map(({ id, page }) => (
+          {passages.map((passage) => (
             <button
-              key={id}
+              key={passage.id}
               type="button"
-              aria-pressed={id === shownPassage.id}
-              aria-label={page ? `Passage ${id}, page ${page}` : `Passage ${id}`}
-              onClick={() => onSelect(id)}
+              aria-pressed={passage.id === shownPassage.id}
+              aria-label={`Passage ${passage.id} ${pageLabel(passage)}`}
+              onClick={() => onSelect(passage.id)}
             >
-              <span className="passage-number">{id}</span>
-              {page && <span className="cited-page">Page {page}</span>}
+              <span className="passage-number">{passage.id}</span>
+              <span className="cited-page">{pageLabel(passage)}</span>
             </button>
           ))}
         </div>
@@ -118,29 +125,38 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
           <div key={answerId} className="passages-list">
             <p className="passages-question">{question}</p>
             <ol>
-              {passages.map(({ id, content, page }) => (
-                <li
-                  key={id}
-                  id={`passage-${id}`}
-                  tabIndex={-1}
-                  className={id === selectedId ? 'is-selected' : ''}
-                  aria-label={`Passage ${id}`}
-                >
-                  <span className="passage-number" aria-hidden="true">{id}</span>
-                  <div>
-                    <p><span className="passage-text">{content}</span></p>
-                    {page && file && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => { setChosenView('pages'); onSelect(id); }}
-                      >
-                        Show on page {page}
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
+              {passages.map((passage) => {
+                const { id, content } = passage;
+                const isSelected = id === selectedId;
+                const sentences = sentencesToMark(passage, selection);
+                // An opened passage without exact sentences is marked as a whole
+                const parts = splitPassage(content, sentences.length === 0 && isSelected ? [content] : sentences);
+                return (
+                  <li
+                    key={id}
+                    id={`passage-${id}`}
+                    tabIndex={-1}
+                    className={isSelected ? 'is-selected' : ''}
+                    aria-label={`Passage ${id}`}
+                  >
+                    <span className="passage-number" aria-hidden="true">{id}</span>
+                    <div>
+                      <p className="passage-text">
+                        {parts.map(({ text, isMarked }) => (isMarked ? <mark key={`${text} ${isSelected}`}>{text}</mark> : text))}
+                      </p>
+                      {passage.page && file && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => { setChosenView('pages'); onSelect(id); }}
+                        >
+                          Show on {pageLabel(passage).toLowerCase()}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         )}

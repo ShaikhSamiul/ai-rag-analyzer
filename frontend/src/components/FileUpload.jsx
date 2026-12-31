@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react';
 import { flushSync } from 'react-dom';
+import samplePage from '../assets/sample-page.webp';
 import { deleteSession, uploadPdf } from '../lib/api';
+import { openSample } from '../lib/sample';
 import { createSessionId } from '../lib/session';
 
 const MAX_FILE_SIZE_MB = 5;
@@ -59,6 +61,17 @@ export default function FileUpload({ onReady }) {
     }
   };
 
+  const trySample = async () => {
+    setError(null);
+    import('./PdfPages').catch(() => {});
+    try {
+      onReady(await openSample());
+    } catch (err) {
+      console.error('Sample error:', err);
+      setError(new Error('The sample didn’t load. Check your connection and try again.'));
+    }
+  };
+
   const cancel = () => {
     currentUploadRef.current = null;
     flushSync(() => {
@@ -78,7 +91,7 @@ export default function FileUpload({ onReady }) {
       <div className="upload-intro">
         <h1>Ask questions about a PDF</h1>
         <p>
-          Each answer shows <mark>the passages it came from</mark>, so you can check it against the document.
+          Each answer shows <mark>the exact sentences behind it</mark>, so you can check it against the document.
         </p>
       </div>
 
@@ -100,6 +113,7 @@ export default function FileUpload({ onReady }) {
             <button ref={chooseRef} type="button" className="button" onClick={() => inputRef.current.click()}>
               Choose PDF
             </button>
+            <p className="sheet-limits">Up to {MAX_FILE_SIZE_MB} MB and about 30 pages. Scanned pages can’t be read.</p>
           </>
         )}
 
@@ -135,7 +149,16 @@ export default function FileUpload({ onReady }) {
         )}
 
         {error && <p className="error" role="alert">{error.message}</p>}
-        <p className="sheet-limits">Up to {MAX_FILE_SIZE_MB} MB. Scanned pages can’t be read.</p>
+
+        {!isUploading && (
+          <button type="button" className="sample" onClick={trySample}>
+            <img src={samplePage} alt="" width="248" height="351" />
+            <span>
+              <strong>Try a sample PDF</strong>
+              A made-up company’s staff handbook
+            </span>
+          </button>
+        )}
       </div>
     </main>
   );

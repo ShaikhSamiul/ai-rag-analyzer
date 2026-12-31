@@ -171,7 +171,14 @@ mark {
 .server-notice p {
   overflow: hidden;
   padding-inline: 1.5rem;
-  line-height: 2.75rem;
+}
+
+/* Space that folds away with the text, unlike padding */
+.server-notice p::before,
+.server-notice p::after {
+  content: '';
+  display: block;
+  height: 0.6rem;
 }
 
 .crash {
@@ -202,7 +209,7 @@ mark {
 }
 
 .upload-intro p {
-  max-width: 27rem;
+  max-width: 29rem;
   margin-top: 1.5rem;
   font-size: 1.1875rem;
 }
@@ -262,9 +269,47 @@ mark {
   margin-top: 1rem;
 }
 
-.sheet-limits {
+/* A small copy of the first page, which opens the sample */
+.sample {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
   margin-top: auto;
-  padding-top: 1.5rem;
+  padding: 2rem 0 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+}
+
+.sample img {
+  width: 6.2rem;
+  height: auto;
+  box-shadow: 0 0 0 1px var(--desk), 0 0.35rem 1rem rgb(25 28 31 / 0.16);
+  transition: translate 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+
+.sample strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color var(--quick);
+}
+
+.sample:hover img {
+  translate: 0 -0.25rem;
+  box-shadow: 0 0 0 1px var(--desk), 0 0.7rem 1.5rem rgb(25 28 31 / 0.2);
+}
+
+.sample:hover strong {
+  text-decoration-color: currentColor;
+}
+
+.sheet-limits {
+  margin-top: 1rem;
   color: var(--muted);
 }
 
@@ -388,6 +433,11 @@ mark {
   letter-spacing: -0.015em;
 }
 
+.starters p {
+  margin: -0.75rem 0 1.25rem;
+  color: var(--muted);
+}
+
 .starters button,
 .follow-ups button {
   width: 100%;
@@ -480,6 +530,11 @@ mark {
 
 .code-block pre {
   overflow-x: auto;
+}
+
+/* A citation never starts a line on its own */
+.cited-word {
+  white-space: nowrap;
 }
 
 .citation {
@@ -808,17 +863,23 @@ mark {
   text-align: center;
 }
 
-/* Selecting a passage draws the highlighter through its lines */
 .passage-text {
-  padding-block: 0.17em;
-  background: linear-gradient(var(--mark-soft), var(--mark-soft)) no-repeat 0 / 0% 100%;
   white-space: pre-line;
-  transition: background-size 0.25s ease-out;
 }
 
-.is-selected .passage-text {
-  background-size: 100% 100%;
-  transition: background-size 0.7s ease-out 0.15s;
+/* The highlighter is drawn through the cited sentences, line by line. It is brighter in the passage that is open */
+.passage-text mark {
+  padding: 0.17em 0;
+  background: linear-gradient(var(--mark-soft), var(--mark-soft)) no-repeat 0 / 100% 100%;
+  color: inherit;
+  box-decoration-break: slice;
+  -webkit-box-decoration-break: slice;
+  animation: highlight 0.6s ease-out 0.15s backwards;
+}
+
+.is-selected .passage-text mark {
+  background-image: linear-gradient(var(--mark), var(--mark));
+  color: var(--mark-ink);
 }
 
 .show-panel {
@@ -961,9 +1022,11 @@ mark {
 .sheet-note,
 .sheet-actions,
 .sheet > .button,
+.sample,
 .sheet .error,
 .reading-lines,
 .starters h2,
+.starters p,
 .starters li,
 .question.is-new,
 .answer-status,
@@ -973,6 +1036,9 @@ mark {
 .passages-list li {
   animation: rise 0.6s var(--ease) backwards;
 }
+
+/* Not shown if the answer is there right after the question */
+.answer-status:has(.searching) { animation-delay: 0.6s; }
 
 .upload-intro > :nth-child(2),
 .follow-ups li:nth-child(1),
@@ -992,6 +1058,10 @@ mark {
 
 @keyframes draw {
   from { transform: scaleX(0); }
+}
+
+@keyframes highlight {
+  from { background-size: 0% 100%; }
 }
 
 @keyframes unfold {

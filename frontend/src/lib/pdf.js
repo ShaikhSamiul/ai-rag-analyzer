@@ -34,14 +34,14 @@ export function openPdf(file) {
   return opened.pages;
 }
 
-/** Finds a passage in the PDF. Resolves to { pageNumber: boxes } for the pages it is on. */
-export async function locatePassage(pages, { content, page = 1, end_page: endPage = pages.length }) {
+/** Finds a passage, or only some of its sentences, in the PDF. Resolves to { pageNumber: boxes } for the pages it is on. */
+export async function locatePassage(pages, { content, page = 1, end_page: endPage = pages.length }, sentences) {
   const candidates = pages.slice((page ?? 1) - 1, endPage ?? pages.length);
   const texts = await Promise.all(candidates.map(async (candidate) => ({
-    items: (await candidate.page.getTextContent()).items,
+    ...await candidate.page.getTextContent(),
     viewport: candidate.page.getViewport({ scale: 1 }),
   })));
-  const marks = markPassage(texts, content);
+  const marks = markPassage(texts, content, sentences);
   return Object.fromEntries(candidates.map(({ number }, i) => [number, marks[i]]).filter(([, boxes]) => boxes.length));
 }
 

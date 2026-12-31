@@ -1,4 +1,6 @@
-/** Formats a conversation and its cited passages as markdown. */
+import { pageLabel, plainCitations } from './citations.js';
+
+/** Formats a conversation and the sentences its answers cite as markdown. */
 export function chatToMarkdown(messages, pdfName, date = new Date()) {
   const lines = [`# Questions about ${pdfName}`, `Exported ${date.toLocaleString()}`];
   for (const message of messages) {
@@ -6,9 +8,10 @@ export function chatToMarkdown(messages, pdfName, date = new Date()) {
       lines.push(`## ${message.text}`);
       continue;
     }
-    lines.push(message.text || '*No answer*');
-    for (const { id, content, page } of message.sources) {
-      lines.push(`> **[${id}]**${page ? ` (page ${page})` : ''} ${content.replace(/\n/g, '\n> ')}`);
+    lines.push(plainCitations(message.text) || '*No answer*');
+    for (const source of message.sources) {
+      const quote = Object.values(source.sentences ?? {}).join('\n') || source.content;
+      lines.push(`> **${`[${source.id}] ${pageLabel(source)}`.trim()}**\n> ${quote.replace(/\n/g, '\n> ')}`);
     }
   }
   return lines.join('\n\n') + '\n';

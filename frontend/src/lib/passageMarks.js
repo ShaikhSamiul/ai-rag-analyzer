@@ -3,14 +3,36 @@ const PIECE_LENGTH = 24;
 // The server and the browser extract text with different libraries, which disagree about spacing and ligatures
 const squash = (text) => text.normalize('NFKC').replace(/[\s\u00ad]+/g, '');
 
-/** Finds where a passage is in the text, as [start, end] ranges. Tolerates small differences. */
-function findRanges(text, passage) {
-  const start = text.indexOf(passage);
+// Letters differ in width, so they are measured in a similar font. Outside a browser they are only counted
+const canvas = globalThis.document?.createElement('canvas').getContext('2d');
+
+function widthOf(text, font = 'sans-serif') {
+  if (!canvas) return text.length;
+  canvas.font = `100px ${font}`;
+  return canvas.measureText(text).width;
+}
+
+/** How far across an item a number of its letters reaches, from 0 to 1. A start skips the space before the next word. */
+function shareOf({ str, font }, letters, isStart) {
+  let end = 0;
+  for (let count = 0; count < letters && end < str.length; end++) count += squash(str[end]).length;
+  if (isStart) while (str[end] === ' ') end++;
+  return widthOf(str.slice(0, end), font) / widthOf(str, font);
+}
+
+/**
+ * Finds where a passage is in the text, as [start, end] ranges. Tolerates small differences.
+ * The same words may be there more than once, so it takes the ones nearest to where they are expected.
+ */
+function findRanges(text, passage, expected = 0) {
+  const next = text.indexOf(passage, expected);
+  const previous = text.lastIndexOf(passage, expected);
+  const start = next < 0 || (previous >= 0 && expected - previous < next - expected) ? previous : next;
   if (start >= 0) return [[start, start + passage.length]];
 
   // Look for it piece by piece, and join pieces that have only a small gap between them
   const ranges = [];
-  let from = 0;
+  let from = Math.max(0, expected - PIECE_LENGTH * 3);
   for (let i = 0; i + PIECE_LENGTH <= passage.length; i += PIECE_LENGTH) {
     const at = text.indexOf(passage.slice(i, i + PIECE_LENGTH), from);
     if (at < 0) continue;
@@ -39,26 +61,34 @@ function itemBox(item, from, to, viewport) {
 }
 
 /**
- * Finds a passage on the pages it runs over.
+ * Finds a passage, or only some of its sentences, on the pages it runs over.
  *
- * @param {Array<{items: Array, viewport: Object}>} pages - PDF.js text items and viewport (at scale 1) of each page.
+ * @param {Array<{items: Array, styles: Object, viewport: Object}>} pages - PDF.js text and viewport (at scale 1) of each page.
  * @param {string} passage - Text of the passage.
+ * @param {string[]} [sentences] - Sentences of the passage. The whole passage is used if none of them is found.
  * @returns {Array<Array<{left, top, width, height}>>} For each page, a box per line, in percent of the page.
  */
-export function markPassage(pages, passage) {
+export function markPassage(pages, passage, sentences = []) {
   let text = '';
-  const items = pages.flatMap(({ items }, page) => items.filter((item) => item.str?.trim()).map((item) => {
+  const items = pages.flatMap(({ items, styles }, page) => items.filter((item) => item.str?.trim()).map((item) => {
     const start = text.length;
     text += squash(item.str);
-    return { item, page, start, end: text.length };
+    return { item: { ...item, font: styles?.[item.fontName]?.fontFamily }, page, start, end: text.length };
   }));
 
+  const squashed = squash(passage);
+  const whole = findRanges(text, squashed);
+  const exact = sentences.map(squash)
+    .flatMap((sentence) => findRanges(text, sentence, (whole[0]?.[0] ?? 0) + squashed.indexOf(sentence)))
+    .sort(([a], [b]) => a - b);
+
   const marks = pages.map(() => []);
-  for (const [start, end] of findRanges(text, squash(passage))) {
+  for (const [start, end] of exact.length > 0 ? exact : whole) {
     for (const { item, page, ...span } of items) {
       if (span.end <= start || span.start >= end) continue;
-      const share = (index) => (Math.min(Math.max(index, span.start), span.end) - span.start) / (span.end - span.start);
-      const box = itemBox(item, share(start), share(end), pages[page].viewport);
+      const from = shareOf(item, start - span.start, true);
+      const to = shareOf(item, end - span.start, false);
+      const box = itemBox(item, from, to, pages[page].viewport);
       const last = marks[page].at(-1);
       const height = box.bottom - box.top;
       const isSameLine = last && Math.abs(box.top - last.top) < height / 2

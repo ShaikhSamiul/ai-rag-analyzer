@@ -17,19 +17,19 @@ graph TD
     ChatInterface --> Answer[Answer.jsx<br/>Markdown & citations]
     ChatInterface --> PassagesPanel[PassagesPanel.jsx<br/>Pages & passages]
     ChatInterface --> QuestionEditor[QuestionEditor.jsx<br/>Edit the last question]
-    PassagesPanel --> PdfPages[PdfPages.jsx<br/>PDF with the passage marked]
+    PassagesPanel --> PdfPages[PdfPages.jsx<br/>PDF with the sentences marked]
 ```
 
 ### Component Breakdown
 * **`App.jsx`:** Holds the current PDF (`{ sessionId, name, questions }`) and shows either the upload screen or the chat. Restores both after a reload, and deletes the session when the user changes PDF.
 * **`ServerStatusBanner.jsx`:** Pings `GET /wakeup` on page load and shows a notice if the backend takes longer than 3 seconds.
-* **`FileUpload.jsx`:** Drag-and-drop or file picker. Checks type and size (5 MB), then sends the file to `POST /upload` straight away. Can be cancelled.
-* **`ChatInterface.jsx`:** Message list, question box, and export, clear and change actions. Streams answers from `POST /chat/stream`.
-* **`Answer.jsx`:** Renders an answer's markdown and turns `[1]` into a button that opens the passage.
+* **`FileUpload.jsx`:** Drag-and-drop or file picker. Checks type and size (5 MB), then sends the file to `POST /upload` straight away. Can be cancelled. Also offers the sample PDF.
+* **`ChatInterface.jsx`:** Message list, question box, and export, clear and change actions. Streams answers from `POST /chat/stream`, or shows the saved ones for the sample's suggested questions.
+* **`Answer.jsx`:** Renders an answer's markdown and turns a citation such as `[2c]` into a button that opens the PDF at the cited sentence.
 * **`QuestionEditor.jsx`:** Turns the last question into a box, so it can be corrected and asked again.
 * **`PassagesPanel.jsx`:** Where an answer comes from: the PDF's pages, or the text of each passage. A column on wide screens, a sheet on small ones.
-* **`PdfPages.jsx`:** Draws the pages near the visible area with PDF.js and marks the cited passage. Loaded on demand, because the viewer is large. `vite.config.js` copies the fonts and decoders it needs to `/pdfjs/`.
-* **`lib/`:** Backend calls, citation parsing, passage marking, reload storage, markdown export, and motion helpers.
+* **`PdfPages.jsx`:** Draws the pages near the visible area with PDF.js and marks the cited sentences. Loaded on demand, because the viewer is large. `vite.config.js` copies the fonts and decoders it needs to `/pdfjs/`.
+* **`lib/`:** Backend calls, citation parsing, passage marking, the sample PDF, reload storage, markdown export, and motion helpers.
 
 Keyboard: `/` or `Ctrl+K` focuses the question box, `Ctrl+B` shows or hides the PDF, and `Escape` returns from a passage to its citation.
 

@@ -4,7 +4,8 @@ import PassagesPanel from './PassagesPanel';
 import QuestionEditor from './QuestionEditor';
 import { streamChat } from '../lib/api';
 import { downloadChat } from '../lib/exportChat';
-import { useFollowScroll, withTransition } from '../lib/motion';
+import { questionSettled, useFollowScroll, withTransition } from '../lib/motion';
+import { SAMPLE_ID, savedAnswer } from '../lib/sample';
 import { loadSession, saveSession } from '../lib/session';
 
 const SUMMARY_QUESTION = 'Summarize this document';
@@ -40,7 +41,7 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
   const [messages, setMessages] = useState(loadMessages);
   const [input, setInput] = useState('');
   const [isPanelOpen, setIsPanelOpen] = useState(isWideScreen);
-  // The passage opened from a citation; null shows the latest answer's passages
+  // The passage opened from a citation, with the labels of its cited sentences; null shows the latest answer's passages
   const [selection, setSelection] = useState(null);
   const [pendingAction, setPendingAction] = useState(null); // 'clear' | 'change'
   const [isEditing, setIsEditing] = useState(false); // Whether the last question is being edited
@@ -52,6 +53,7 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
   const citationRef = useRef(null);
   const editButtonRef = useRef(null);
 
+  const isSample = sessionId === SAMPLE_ID;
   const lastMessage = messages.at(-1);
   const isAnswering = lastMessage?.status === 'streaming';
 
@@ -92,9 +94,9 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const handleCite = useCallback((messageId, passageId, button) => {
+  const handleCite = useCallback((messageId, passageId, button, labels) => {
     citationRef.current = button;
-    setSelection({ messageId, passageId });
+    setSelection({ messageId, passageId, labels });
     setIsPanelOpen(true);
   }, []);
 
@@ -120,8 +122,12 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
    * @param {Array} [options.previous] - Messages that come before the question.
    * @param {Element} [options.button] - Suggested question that was clicked; it becomes the heading.
    * @param {boolean} [options.isReuploading] - Uploads the PDF again first.
+   * @param {boolean} [options.isLive] - Asks the server even if there is a saved answer.
    */
-  const ask = async ({ text, id = crypto.randomUUID(), wholeDocument = false }, { previous = messages, button, isReuploading = false } = {}) => {
+  const ask = async (
+    { text, id = crypto.randomUUID(), wholeDocument = false },
+    { previous = messages, button, isReuploading = false, isLive = false } = {},
+  ) => {
     if (controllerRef.current) return;
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -147,6 +153,13 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
       prev.map((message) => (message.id === answerId ? { ...message, ...change(message) } : message)));
 
     try {
+      const saved = isSample && !isLive && await savedAnswer(text, previous.map((message) => message.text));
+      if (saved) {
+        await questionSettled();
+        controller.signal.throwIfAborted();
+        updateAnswer(() => ({ ...saved, status: 'done', isSaved: true }));
+        return;
+      }
       const session = isReuploading ? await onReupload(controller.signal) : sessionId;
       updateAnswer(() => ({ isReuploading: false }));
       const history = previous
@@ -165,7 +178,7 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
     } catch (error) {
       if (!controller.signal.aborted) console.error('Chat API error:', error);
       const status = error.isMissing ? 'missing' : 'error';
-      updateAnswer(() => ({ status: controller.signal.aborted ? 'stopped' : status }));
+      updateAnswer(() => ({ status: controller.signal.aborted ? 'stopped' : status, notice: error.notice }));
     } finally {
       controllerRef.current = null;
     }
@@ -180,7 +193,7 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
   };
 
   // Re-asks the last question, replacing its answer
-  const retry = (options) => ask(messages.at(-2), { previous: messages.slice(0, -2), ...options });
+  const retry = (options) => ask(messages.at(-2), { previous: messages.slice(0, -2), isLive: true, ...options });
 
   const askEdited = (text) => {
     const { id, text: original } = messages.at(-2);
@@ -233,6 +246,9 @@ export default function ChatInterface({ sessionId, pdfName, questions = [], file
             {messages.length === 0 && (
               <section className="starters">
                 <h2>What do you want to know?</h2>
+                {isSample && (
+                  <p>This company is made up. The answers to these questions are saved, so they open right away. Your own questions are answered live.</p>
+                )}
                 <ul>
                   {[SUMMARY_QUESTION, ...(questions.length > 0 ? questions : GENERAL_QUESTIONS)].map((text) => (
                     <li key={text}>

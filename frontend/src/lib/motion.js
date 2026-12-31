@@ -46,6 +46,9 @@ export async function withTransition(update, from, toSelector) {
   await transition.updateCallbackDone;
 }
 
+/** Resolves once a new question has moved into its place. */
+export const questionSettled = () => new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 450));
+
 /**
  * Text arrives from the model in uneven bursts. Returns the part to show now,
  * catching up a little each frame so it reads as a steady flow.
