@@ -280,26 +280,45 @@ Last question: {question}"""
         return question, True
     return plan or question, False
 
-def retrieve_passages(request: ChatRequest) -> list:
-    """Finds the passages needed to answer a question, scoped to the session's namespace."""
+def get_pages(doc) -> dict:
+    """The first and last page of a passage. Sessions from before pages were recorded have none."""
+    # Pinecone returns numbers as floats
+    return {key: int(doc.metadata[key]) if key in doc.metadata else None for key in ("page", "end_page")}
+
+def retrieve_passages(request: ChatRequest) -> tuple[list, dict]:
+    """
+    Finds the passages needed to answer a question, scoped to the session's namespace.
+
+    Returns:
+        tuple[list, dict]: The passages, and how they were found.
+    """
+    start = time.monotonic()
     vectorstore = get_vectorstore(request.session_id)
     query, whole_document = request.question, request.whole_document
     if not whole_document:
         # Most questions aren't rewritten, so the question is looked up as it is in the meantime
         with ThreadPoolExecutor() as pool:
-            lookup = pool.submit(vectorstore.similarity_search, request.question, k=QUESTION_PASSAGES)
+            lookup = pool.submit(vectorstore.similarity_search_with_score, request.question, k=QUESTION_PASSAGES)
             query, whole_document = plan_search(request.question, request.history)
     if whole_document:
-        docs = vectorstore.similarity_search(query, k=WHOLE_DOCUMENT_PASSAGES)
+        matches = vectorstore.similarity_search_with_score(query, k=WHOLE_DOCUMENT_PASSAGES)
         # Reading order, not relevance order, so the model sees the document as written
-        docs.sort(key=lambda doc: doc.metadata.get("start_index", 0))
+        matches.sort(key=lambda match: match[0].metadata.get("start_index", 0))
     elif query == request.question:
-        docs = lookup.result()
+        matches = lookup.result()
     else:
-        docs = vectorstore.similarity_search(query, k=QUESTION_PASSAGES)
-    if not docs:
+        matches = vectorstore.similarity_search_with_score(query, k=QUESTION_PASSAGES)
+    if not matches:
         raise HTTPException(status_code=404, detail="No document found for this session. Upload the PDF again.")
-    return docs
+    return [doc for doc, _ in matches], {
+        "query": query,
+        "whole_document": whole_document,
+        "passages": [
+            {"id": number, **get_pages(doc), "score": round(float(score), 2)}
+            for number, (doc, score) in enumerate(matches, start=1)
+        ],
+        "seconds": round(time.monotonic() - start, 1)
+    }
 
 def stream_answer(request: ChatRequest, docs: list) -> Iterator[str]:
     """Generates the raw model answer, including the follow-up questions block, piece by piece."""
@@ -380,9 +399,7 @@ def delete_old_sessions() -> None:
 
 def make_source(number: int, doc, labels: set[str]) -> dict:
     """Describes a passage and the sentences an answer cites from it, which are none if it cites the whole passage."""
-    # Pinecone returns numbers as floats. Sessions from before pages were recorded have none
-    page = int(doc.metadata["page"]) if "page" in doc.metadata else None
-    end_page = int(doc.metadata["end_page"]) if "end_page" in doc.metadata else None
+    page, end_page = get_pages(doc).values()
     page_breaks = [int(position) for position in doc.metadata.get("page_breaks", [])]
 
     content, sentences, pages, position = "", {}, set(), 0
@@ -513,8 +530,8 @@ def chat_with_document(request: ChatRequest):
     the synthesized answer and the grounding context sources.
     """
     try:
-        docs = retrieve_passages(request)
-        return parse_answer("".join(stream_answer(request, docs)), docs)
+        docs, search = retrieve_passages(request)
+        return {**parse_answer("".join(stream_answer(request, docs)), docs), "search": search}
     except Exception as e:
         raise to_http_error(e)
 
@@ -522,11 +539,11 @@ def chat_with_document(request: ChatRequest):
 def stream_chat_with_document(request: ChatRequest):
     """
     Same as /chat, but sends the answer as server-sent events while it is generated:
-    {"delta": text} for each piece, then {"sources": [...], "follow_ups": [...]}, then [DONE].
+    {"delta": text} for each piece, then {"sources": [...], "follow_ups": [...], "search": {...}}, then [DONE].
     A failure part-way through is sent as {"error": message}.
     """
     try:
-        docs = retrieve_passages(request)
+        docs, search = retrieve_passages(request)
         pieces = stream_answer(request, docs)
         first_piece = next(pieces, "")  # If Gemini refuses, it does so here, while the response can still say so
     except Exception as e:
@@ -550,7 +567,7 @@ def stream_chat_with_document(request: ChatRequest):
             if remaining:
                 yield event({"delta": remaining})
             result = parse_answer(raw_answer, docs)
-            yield event({"sources": result["sources"], "follow_ups": result["follow_ups"]})
+            yield event({"sources": result["sources"], "follow_ups": result["follow_ups"], "search": search})
             yield "data: [DONE]\n\n"
         except Exception as e:
             print(f"CRITICAL ERROR: {str(e)}")

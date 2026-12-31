@@ -1,6 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { checkFigures } from '../lib/checkFigures';
 import { pageLabel, sentencesToMark, splitPassage } from '../lib/citations';
+
+const NO_PASSAGES = [];
 
 const PagesUnavailable = () => (
   <p className="passages-empty">The page view didn’t load. Reload to try again, or choose Passages to read the text.</p>
@@ -12,6 +15,50 @@ const PdfPages = lazy(() => import('./PdfPages').catch((error) => {
   return { default: PagesUnavailable };
 }));
 
+const count = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
+
+/** How the server looked for an answer, and whether the answer's figures are in what it cites. */
+function SearchDetails({ answer: { text, sources, search }, question }) {
+  const { query, whole_document: isWhole, passages, seconds } = search;
+  const { count: figures, missing } = checkFigures(text, sources, question);
+  const unused = passages.filter(({ id }) => !sources.some((source) => source.id === id));
+  return (
+    <details className="search-details">
+      <summary>How this answer was found</summary>
+      <dl>
+        {query !== question && <><dt>Searched for</dt><dd>{query}</dd></>}
+        <dt>Found</dt>
+        <dd>
+          {isWhole
+            ? `The whole document, in ${count(passages.length, 'passage')}`
+            : `The ${count(passages.length, 'passage')} closest in meaning, in ${count(seconds, 'second')}`}
+        </dd>
+        <dt>Cited</dt>
+        <dd>
+          {count(sources.length, 'passage')}
+          {!isWhole && ` (similarity ${sources.map(({ id }) => passages.find((passage) => passage.id === id).score.toFixed(2)).join(', ')})`}
+        </dd>
+        {!isWhole && unused.length > 0 && (
+          <>
+            <dt>Not cited</dt>
+            <dd>{unused.map((passage) => `${pageLabel(passage)} (${passage.score.toFixed(2)})`).join(', ')}</dd>
+          </>
+        )}
+        {figures > 0 && (
+          <>
+            <dt>Figures</dt>
+            <dd>
+              {missing.length > 0
+                ? `${missing.length} of ${figures} aren’t in the cited passages`
+                : `${figures === 1 ? 'The only one is' : `All ${figures} are`} in the cited passages`}
+            </dd>
+          </>
+        )}
+      </dl>
+    </details>
+  );
+}
+
 /**
  * Column beside the conversation showing where an answer comes from: the PDF's own pages with
  * the cited sentences highlighted, or the text of every cited passage.
@@ -19,15 +66,16 @@ const PdfPages = lazy(() => import('./PdfPages').catch((error) => {
  *
  * @param {Object} props
  * @param {Blob|null} [props.file] - The PDF. Undefined while it loads, null if the browser no longer has it.
- * @param {string} [props.question] - The question the passages belong to.
- * @param {Array<{id: number, content: string, sentences: Object, page: number}>} props.passages - Passages cited by the answer.
- * @param {string} [props.answerId] - The answer the passages belong to.
+ * @param {{id: string, sources: Array<{id: number, content: string, sentences: Object, page: number}>, search: Object}} [props.answer] -
+ *   The answer, with the passages it cites and how they were found.
+ * @param {string} [props.question] - The question it answers.
  * @param {{passageId: number, labels: string[]}|null} props.selection - The citation or passage the reader opened.
  * @param {Function} props.onSelect - Called with a passage's id.
  * @param {boolean} props.isOpen - Stays mounted while closed so it can slide both ways.
  * @param {Function} props.onClose - Hides the panel.
  */
-export default function PassagesPanel({ file, question, passages, answerId, selection, onSelect, isOpen, onClose }) {
+export default function PassagesPanel({ file, answer, question, selection, onSelect, isOpen, onClose }) {
+  const passages = answer?.sources ?? NO_PASSAGES;
   const [chosenView, setChosenView] = useState('pages');
   const [isZoomed, setIsZoomed] = useState(() => window.matchMedia('(max-width: 599px)').matches);
   const bodyRef = useRef(null);
@@ -86,7 +134,7 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
       </header>
 
       {view === 'pages' && passages.length > 0 && (
-        <div key={answerId} ref={tabsRef} className="cited" role="group" aria-label="Passages cited in the answer">
+        <div key={answer.id} ref={tabsRef} className="cited" role="group" aria-label="Passages cited in the answer">
           {passages.map((passage) => (
             <button
               key={passage.id}
@@ -130,8 +178,9 @@ export default function PassagesPanel({ file, question, passages, answerId, sele
         )}
 
         {view === 'passages' && passages.length > 0 && (
-          <div key={answerId} className="passages-list">
+          <div key={answer.id} className="passages-list">
             <p className="passages-question">{question}</p>
+            {answer.search && <SearchDetails answer={answer} question={question} />}
             <ol>
               {passages.map((passage) => {
                 const { id, content } = passage;

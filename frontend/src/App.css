@@ -960,6 +960,27 @@ mark {
   color: var(--muted);
 }
 
+.search-details {
+  margin-top: 0.75rem;
+}
+
+.search-details summary {
+  width: fit-content;
+  padding-block: 0.4rem;
+  cursor: pointer;
+}
+
+.search-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 1.25rem;
+  padding-block: 0.35rem 0.5rem;
+}
+
+.search-details dt {
+  color: var(--muted);
+}
+
 .passages-list li {
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);

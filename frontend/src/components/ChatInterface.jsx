@@ -179,7 +179,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
         controller.signal,
         (event) => {
           if (event.delta) updateAnswer((message) => ({ text: message.text + event.delta }));
-          if (event.sources) updateAnswer(() => ({ sources: event.sources, followUps: event.follow_ups }));
+          if (event.sources) updateAnswer(() => ({ sources: event.sources, followUps: event.follow_ups, search: event.search }));
         }
       );
       updateAnswer(() => ({ status: 'done' }));
@@ -354,8 +354,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
         <PassagesPanel
           file={file}
           question={shownQuestion}
-          passages={shownAnswer?.sources ?? []}
-          answerId={shownAnswer?.id}
+          answer={shownAnswer}
           selection={selection}
           onSelect={(passageId) => setSelection({ messageId: shownAnswer.id, passageId })}
           isOpen={isPanelOpen}

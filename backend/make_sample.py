@@ -43,13 +43,13 @@ def store_sample(chunks: list) -> None:
 def keep(result: dict) -> dict:
     """Leaves only what the frontend shows of an answer."""
     sources = [{key: value for key, value in source.items() if key != "metadata"} for source in result["sources"]]
-    return {"text": result["answer"], "sources": sources}
+    return {"text": result["answer"], "sources": sources, **({"search": result["search"]} if "search" in result else {})}
 
 def answer(question: str) -> dict:
     """Asks a question the way the API does."""
     request = main.ChatRequest(question=question, session_id=SESSION_ID, whole_document=question == SUMMARY_QUESTION)
-    docs = main.retrieve_passages(request)
-    return keep(main.parse_answer("".join(main.stream_answer(request, docs)), docs))
+    docs, search = main.retrieve_passages(request)
+    return keep({**main.parse_answer("".join(main.stream_answer(request, docs)), docs), "search": search})
 
 if __name__ == "__main__":
     chunks = main.chunk_pages(main.extract_pages_from_pdf(FRONTEND / "public" / "sample.pdf"))

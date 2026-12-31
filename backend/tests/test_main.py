@@ -37,9 +37,9 @@ class FakeStore:
     def __init__(self, namespace, **kwargs):
         self.namespace = namespace
 
-    def similarity_search(self, query, k):
+    def similarity_search_with_score(self, query, k):
         self.searches.append((self.namespace, query, k))
-        return list(self.docs)
+        return [(doc, 0.8 - i / 100) for i, doc in enumerate(self.docs)]
 
     def delete(self, delete_all):
         if self.namespace.endswith("-missing"):
@@ -150,6 +150,22 @@ def test_chat_returns_only_cited_passages_in_full(client, store):
     assert body["sources"][0]["sentences"] == {"a": "First part."}
     assert body["follow_ups"] == ["What if rent is late?", "Who pays for repairs?"]
     assert store.searches == [(SESSION, QUESTION, main.QUESTION_PASSAGES)]
+
+
+def test_chat_tells_how_the_passages_were_found(client, monkeypatch):
+    pages = {"page": 4.0, "end_page": 5.0}  # As Pinecone returns them
+    monkeypatch.setattr(FakeStore, "docs", [Document(page_content="Rent", metadata=pages), DOCS[1]])
+    use_llm(monkeypatch, "What is the monthly rent?", ANSWER)
+    search = ask(client).json()["search"]
+    assert search.pop("seconds") >= 0
+    assert search == {
+        "query": "What is the monthly rent?",
+        "whole_document": False,
+        "passages": [
+            {"id": 1, "page": 4, "end_page": 5, "score": 0.8},
+            {"id": 2, "page": None, "end_page": None, "score": 0.79},
+        ],
+    }
 
 
 def test_long_passages_are_not_cut(client, monkeypatch):
@@ -317,6 +333,7 @@ def test_stream_matches_chat_and_hides_the_marker(client):
     assert text.strip() == "Rent is 1,200 euros [2a]."
     assert [s["id"] for s in payloads[-1]["sources"]] == [2]
     assert len(payloads[-1]["follow_ups"]) == 2
+    assert [passage["id"] for passage in payloads[-1]["search"]["passages"]] == [1, 2]
 
 
 def test_stream_reports_a_failure_part_way(client, monkeypatch):
@@ -366,7 +383,7 @@ def test_slow_chat_does_not_block_other_requests(monkeypatch):
     def slow(request):
         started.set()
         release.wait(5)
-        return DOCS
+        return DOCS, {}
     monkeypatch.setattr(main, "retrieve_passages", slow)
     with TestClient(main.app) as client:
         chat = threading.Thread(target=ask, args=(client,))
