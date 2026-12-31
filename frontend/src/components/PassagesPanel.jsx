@@ -150,7 +150,7 @@ export default function PassagesPanel({ file, answer, question, selection, onSel
               aria-label={`Passage ${passage.id} ${pageLabel(passage)}`}
               onClick={() => onSelect(passage.id)}
             >
-              <span className="passage-number">{passage.id}</span>
+              <span className="passage-number">{passage.id}</span>{' '}
               <span className="cited-page">{pageLabel(passage)}</span>
             </button>
           ))}
