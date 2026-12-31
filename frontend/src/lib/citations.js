@@ -1,7 +1,7 @@
 // A citation, such as [2c] or [1a, 3b]: the number is a passage, and the letters are the sentences in it.
 // The model sometimes leaves the letters out, or writes a range. At most three digits, so years aren't taken for one.
 // Same as CITATION in backend/main.py
-const CITATION = String.raw`\[(?:source\s+)?\d{1,3}[a-z]*(?:\s*[,;–-]\s*(?:source\s+)?\d{1,3}[a-z]*)*\]`;
+export const CITATION = String.raw`\[(?:source\s+)?\d{1,3}[a-z]*(?:\s*[,;–-]\s*(?:source\s+)?\d{1,3}[a-z]*)*\]`;
 const CITATIONS_IN_A_ROW = new RegExp(String.raw`${CITATION}(?:\s?${CITATION})*(?!\()`, 'gi');
 
 /** Rewrites the citations in an answer, leaving code and existing links untouched. */

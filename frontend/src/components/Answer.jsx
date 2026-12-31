@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { AnswerContext } from './answerContext';
 import Citation from './Citation';
+import { checkFigures, linkFigures } from '../lib/checkFigures';
 import { linkCitations, plainCitations, tidyPartial } from '../lib/citations';
 import { useSmoothText } from '../lib/motion';
 
@@ -34,8 +35,9 @@ function CodeBlock({ node, children }) {
   );
 }
 
-/** A link in an answer. Citations are links too, made by linkCitations. */
+/** A link in an answer. Citations and figures that weren't found are links too, made by linkCitations and linkFigures. */
 function AnswerLink({ href, children }) {
+  if (href === '#check') return <span className="missing-figure">{children}</span>;
   const [, passageId, labels] = href?.match(/^#cite-(\d+)((?:-[a-z]+)*)$/) ?? [];
   if (!passageId) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
   return (
@@ -73,6 +75,7 @@ export const AnswerText = memo(function AnswerText({ messageId, text, sources, o
  *
  * @param {Object} props
  * @param {Object} props.message - The answer message.
+ * @param {string} props.question - The question it answers.
  * @param {boolean} props.isLast - Whether this is the latest answer.
  * @param {Object} [props.opened] - The citation that is open in the PDF, if it belongs to this answer.
  * @param {Function} props.onCite - Called with (messageId, passageId, button, labels). Without labels it is the whole passage.
@@ -81,17 +84,22 @@ export const AnswerText = memo(function AnswerText({ messageId, text, sources, o
  * @param {Function} props.onEdit - Called with the button that was clicked, to edit the question.
  * @param {Function} props.onAsk - Called with (text, button) for a suggested question.
  */
-export default function Answer({ message, isLast, opened, onCite, onRetry, onReupload, onEdit, onAsk }) {
+export default function Answer({ message, question, isLast, opened, onCite, onRetry, onReupload, onEdit, onAsk }) {
   const shownText = useSmoothText(message.text);
   const isArriving = message.status === 'streaming' || shownText.length < message.text.length;
   const isComplete = message.status === 'done' && !isArriving;
+  // Without a citation there is nothing to compare with, as when the PDF doesn't mention something
+  const missing = useMemo(
+    () => (isComplete && message.sources.length > 0 ? checkFigures(message.text, message.sources, question).missing : []),
+    [isComplete, message.text, message.sources, question],
+  );
 
   return (
     <article className="answer">
       {shownText && (
         <AnswerText
           messageId={message.id}
-          text={isComplete ? shownText : tidyPartial(shownText)}
+          text={isComplete ? linkFigures(shownText, missing) : tidyPartial(shownText)}
           sources={message.sources}
           opened={opened}
           onCite={onCite}
@@ -103,6 +111,13 @@ export default function Answer({ message, isLast, opened, onCite, onRetry, onReu
 
       {!isArriving && (
         <div className="answer-end">
+          {missing.length > 0 && (
+            <p className="answer-status">
+              {missing.length === 1
+                ? 'The underlined figure isn’t in the passages this answer cites. The AI may have worked it out itself, so check it.'
+                : 'The underlined figures aren’t in the passages this answer cites. The AI may have worked them out itself, so check them.'}
+            </p>
+          )}
           {message.status === 'stopped' && <p className="answer-status">You stopped this answer.</p>}
           {message.status === 'error' && (
             <p className="error">

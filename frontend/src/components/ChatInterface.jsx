@@ -3,6 +3,7 @@ import Answer, { AnswerText } from './Answer';
 import PassagesPanel from './PassagesPanel';
 import QuestionEditor from './QuestionEditor';
 import { streamChat } from '../lib/api';
+import { dropMissing } from '../lib/checkFigures';
 import { downloadChat } from '../lib/exportChat';
 import { questionSettled, useFollowScroll, withTransition } from '../lib/motion';
 import { SAMPLE_ID, savedAnswer } from '../lib/sample';
@@ -61,7 +62,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
   // The overview has the form of an answer, so its passages can be shown and exported like those of the others
   const introduction = useMemo(() => (overview ? [
     { id: 'overview-title', role: 'user', text: 'At a glance' },
-    { id: 'overview', role: 'ai', ...overview },
+    { id: 'overview', role: 'ai', text: dropMissing(overview.text, overview.sources), sources: overview.sources },
   ] : []), [overview]);
   const conversation = [...introduction, ...messages];
   const shownAnswer = selection
@@ -254,7 +255,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
               <section className="overview" aria-label="At a glance">
                 <AnswerText
                   messageId="overview"
-                  text={overview.text}
+                  text={introduction[1].text}
                   sources={overview.sources}
                   opened={selection?.messageId === 'overview' ? selection : null}
                   onCite={handleCite}
@@ -301,6 +302,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
                 <Answer
                   key={message.id}
                   message={message}
+                  question={messages[index - 1]?.text}
                   isLast={index === messages.length - 1}
                   opened={selection?.messageId === message.id ? selection : null}
                   onCite={handleCite}

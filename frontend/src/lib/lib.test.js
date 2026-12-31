@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { linkCitations, pageLabel, plainCitations, sentencesToMark, splitPassage, tidyPartial } from './citations.js';
 import { readEvents } from './api.js';
+import { checkFigures, dropMissing, linkFigures } from './checkFigures.js';
 import { chatToMarkdown } from './exportChat.js';
 import { markPassage } from './passageMarks.js';
 
@@ -57,6 +58,39 @@ test('reads events split across network chunks, including mid-character', async 
 
 test('rejects a stream that ends early', async () => {
   await assert.rejects(readEvents(streamOf('data: {"delta":"a"}\n\n'), () => {}), /cut off/);
+});
+
+const missingFigures = (text, content, question) => checkFigures(text, [{ content }], question).missing
+  .map(({ start, end }) => text.slice(start, end));
+
+test('finds figures however they are written', () => {
+  const passage = 'The rent is 1,200 euros. Sixty-two people live here. 5. Deposit\nIt is 2.5 months, $800M or 0.35 a day, from 9:30.';
+  const answer = 'Rent: **1.200 euros** [2c]. 62 people, 2,5 months, 1 200 euros, 800 million dollars, 0.35, 9:30 [3a, 14b].';
+  assert.deepEqual(missingFigures(answer, passage), []);
+  assert.equal(checkFigures(answer, [{ content: passage }]).count, 7);
+  assert.deepEqual(missingFigures('Two weeks, or 2 weeks', 'after two weeks'), []);
+  assert.deepEqual(missingFigures('You get 100 percent for 6 weeks', 'You get your full salary for six weeks'), []);
+});
+
+test('notices figures that were copied wrongly or worked out', () => {
+  const passage = 'The rent is 1,200 euros a month. The notice period is three months.\n2. Pets\nTell us two weeks ahead, by 9:30.';
+  assert.deepEqual(missingFigures('That is 14,400 euros a year [1a].', passage), ['14,400']);
+  assert.deepEqual(missingFigures('The notice period is 2 months, and the rent 1,300 euros.', passage), ['2', '1,300']);
+  assert.deepEqual(missingFigures('Tell them 2 weeks ahead, by 8:30', passage), ['8:30']);
+  assert.deepEqual(missingFigures('After 7 years it is 3 months', passage, 'What about after 7 years?'), []);
+});
+
+test('compares dates as a whole', () => {
+  const passage = 'It runs from 1 April 2028 to 31 March 2031. Send Form W-4 by 02/15/28, and use your days by 30 June.';
+  assert.deepEqual(missingFigures('From April 1st, 2028 to 31 March 2031, and by February 15, 2028. 30 June 2028 [1a]', passage), []);
+  assert.deepEqual(missingFigures('It ends on 31 March 2028, not on 1 April 2031 or in May 2028', passage), ['31 March 2028', '1 April 2031', 'May 2028']);
+});
+
+test('checks figures only, and underlines the missing ones', () => {
+  assert.equal(checkFigures('1. Form W-4 on a P100 [1a]\n2. `x = 5`\n\n### 3. Next', []).count, 0);
+  const text = 'It is 5 days, or 60 hours [1a].';
+  assert.equal(linkFigures(text, checkFigures(text, []).missing), 'It is [5](#check) days, or [60](#check) hours [1a].');
+  assert.equal(dropMissing('A lease [1a]\n\n- Rent: 900 euros\n- Pets: none', [{ content: '800 euros' }]), 'A lease [1a]\n\n- Pets: none');
 });
 
 test('exports questions, answers and passages', () => {
