@@ -8,6 +8,7 @@ import { checkFigures, dropMissing, linkFigures } from './checkFigures.js';
 import { chatToMarkdown } from './exportChat.js';
 import { highlightPdf } from './highlightPdf.js';
 import { markPassage } from './passageMarks.js';
+import { EXAMPLE_PAGE, EXAMPLES } from './sample.js';
 
 const streamOf = (...parts) => new Blob(parts).stream();
 
@@ -209,4 +210,5 @@ test('finds the sentences that the saved answers cite on the pages of the sample
       assert.deepEqual(markedPages, citedPages, question);
     }
   }
+  for (const question of EXAMPLES) assert.deepEqual(answers[question].sources.map((source) => source.pages), [[EXAMPLE_PAGE]], question);
 });

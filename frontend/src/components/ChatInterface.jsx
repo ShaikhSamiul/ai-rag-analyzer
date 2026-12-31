@@ -7,7 +7,7 @@ import { streamChat } from '../lib/api';
 import { dropMissing } from '../lib/checkFigures';
 import { questionSettled, useFollowScroll, withTransition } from '../lib/motion';
 import { SAMPLE_ID, savedAnswer } from '../lib/sample';
-import { loadSession, saveSession } from '../lib/session';
+import { saveSession } from '../lib/session';
 
 const SUMMARY_QUESTION = 'Summarize this document';
 // Offered when the backend couldn't suggest questions for this PDF
@@ -21,7 +21,7 @@ const GENERAL_QUESTIONS = [
 const HISTORY_LENGTH = 6;
 
 /** The chat from before a reload. An answer that was still arriving can't be continued. */
-const loadMessages = () => (loadSession()?.messages ?? []).map((message) =>
+const restore = (messages) => messages.map((message) =>
   (message.status === 'streaming' ? { ...message, status: 'error' } : message));
 
 /** A question in full: with the text it is about, if some was selected in the PDF. */
@@ -37,13 +37,14 @@ const isWideScreen = () => window.matchMedia('(min-width: 900px)').matches;
  * @param {string} props.pdfName - File name of the PDF being discussed.
  * @param {{text: string, sources: Array}|null} [props.overview] - What this PDF is, with its main facts.
  * @param {string[]} [props.questions] - Questions suggested for this PDF.
+ * @param {Array} props.savedMessages - The chat so far, from before a reload or from the sample.
  * @param {Blob|null} [props.file] - The PDF. Undefined while it loads, null if the browser no longer has it.
  * @param {Function} props.onReupload - Uploads the PDF again. Resolves to the new session ID.
  * @param {Function} props.onChangePdf - Leaves this PDF and returns to the upload screen.
  * @returns {JSX.Element} The rendered ChatInterface component.
  */
-export default function ChatInterface({ sessionId, pdfName, overview, questions = [], file, onReupload, onChangePdf }) {
-  const [messages, setMessages] = useState(loadMessages);
+export default function ChatInterface({ sessionId, pdfName, overview, questions = [], savedMessages, file, onReupload, onChangePdf }) {
+  const [messages, setMessages] = useState(() => restore(savedMessages));
   const [input, setInput] = useState('');
   const [quote, setQuote] = useState(null); // Text selected in the PDF that the next question is about
   const [isPanelOpen, setIsPanelOpen] = useState(isWideScreen);

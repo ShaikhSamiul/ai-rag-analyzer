@@ -3,16 +3,41 @@
 // the server is asleep.
 export const SAMPLE_ID = 'session-sample';
 
+// The start screen shows this page, and these questions, whose saved answers are on it
+export const EXAMPLE_PAGE = 4;
+export const EXAMPLES = [
+  'What can I spend on a hotel in Paris?',
+  'Can I fly to a meeting?',
+  'Can I take a taxi from the airport?',
+];
+
 export async function fetchSample() {
   const response = await fetch(`${import.meta.env.BASE_URL}sample.pdf`);
   if (!response.ok) throw new Error(`Sample request failed (${response.status})`);
   return new File([await response.blob()], 'Quillfern staff handbook.pdf', { type: 'application/pdf' });
 }
 
-/** Resolves to the sample in the same form as an uploaded PDF: { sessionId, overview, questions, file }. */
-export async function openSample() {
-  const [{ default: { overview, answers } }, file] = await Promise.all([import('./sample.json'), fetchSample()]);
-  return { sessionId: SAMPLE_ID, overview, questions: Object.keys(answers).slice(1, 5), file };
+let loading = null;
+
+/** Resolves to { file, overview, answers }. The file stays the same, so the viewer has it open already. */
+export function loadSample() {
+  loading ??= Promise.all([import('./sample.json'), fetchSample()])
+    .then(([{ default: { overview, answers } }, file]) => ({ file, overview, answers }))
+    .catch((error) => { loading = null; throw error; });
+  return loading;
+}
+
+/**
+ * Resolves to the sample in the same form as an uploaded PDF, with a question that has been answered:
+ * { sessionId, overview, questions, file, messages }.
+ */
+export async function openSample(question) {
+  const { file, overview, answers } = await loadSample();
+  const messages = [
+    { id: crypto.randomUUID(), role: 'user', text: question, isMoved: true },
+    { id: crypto.randomUUID(), role: 'ai', ...await savedAnswer(question, []), status: 'done', isSaved: true },
+  ];
+  return { sessionId: SAMPLE_ID, overview, questions: Object.keys(answers).slice(1, 5), file, messages };
 }
 
 /**

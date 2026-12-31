@@ -7,7 +7,7 @@ import ServerStatusBanner from './components/ServerStatusBanner';
 import { deleteSession, uploadPdf } from './lib/api';
 import { SAMPLE_ID } from './lib/sample';
 import { clearSession, createSessionId, loadPdf, loadSession, removeOldPdfs, removePdf, saveSession, storePdf } from './lib/session';
-import { withTransition } from './lib/motion';
+import { findPage, withTransition } from './lib/motion';
 
 /**
  * Root component. Shows the upload screen until a PDF is ready, then the chat for that PDF.
@@ -15,7 +15,8 @@ import { withTransition } from './lib/motion';
  * @returns {JSX.Element} The rendered App layout.
  */
 export default function App() {
-  // The PDF being discussed: { sessionId, name, overview, questions }, or null before an upload
+  // The PDF being discussed: { sessionId, name, overview, questions, messages }, or null before an upload.
+  // The messages are those it was opened with
   const [pdf, setPdf] = useState(loadSession);
   // The PDF itself. Undefined while it is fetched after a reload, null if the browser no longer has it
   const [file, setFile] = useState();
@@ -27,15 +28,17 @@ export default function App() {
     removeOldPdfs();
   }, []);
 
-  const handleReady = ({ file: uploaded, ...details }) => {
+  // The question that was clicked, if there was one, becomes the heading, and the page moves into the viewer
+  const handleReady = ({ file: uploaded, messages = [], ...details }, button) => {
     const { sessionId } = details;
-    const ready = { ...details, name: uploaded.name };
-    saveSession({ ...ready, messages: [] });
+    const ready = { ...details, messages, name: uploaded.name };
+    saveSession(ready);
     if (sessionId !== SAMPLE_ID) storePdf(sessionId, uploaded);
+    const { page } = document.querySelector('.sheet').dataset;
     withTransition(() => {
       setPdf(ready);
       setFile(uploaded);
-    });
+    }, button, '.question', () => findPage(page));
   };
 
   const handleChangePdf = () => {
@@ -64,6 +67,7 @@ export default function App() {
           pdfName={pdf.name}
           overview={pdf.overview}
           questions={pdf.questions}
+          savedMessages={pdf.messages}
           file={file}
           onReupload={handleReupload}
           onChangePdf={handleChangePdf}

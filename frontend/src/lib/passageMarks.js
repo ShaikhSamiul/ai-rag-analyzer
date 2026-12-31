@@ -121,6 +121,12 @@ function readText(page) {
   return texts.get(page);
 }
 
+/** Finds every line of text on a page, in reading order. Resolves to a box per line, in percent of the page. */
+export async function locateLines(page) {
+  const text = await readText(page);
+  return markPassage([text], text.items.map(({ str }) => str).join(''))[0];
+}
+
 /** Finds a passage, or only some of its sentences, in the PDF. Resolves to boxes with their page number. */
 async function locatePassage(pages, { content, page, end_page: endPage }, sentences) {
   const candidates = pages.slice((page ?? 1) - 1, endPage ?? pages.length);

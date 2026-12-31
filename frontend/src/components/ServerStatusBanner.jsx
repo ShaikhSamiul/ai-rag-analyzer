@@ -33,7 +33,7 @@ export default function ServerStatusBanner({ isSampleOffered }) {
           <p>
             {status === 'ready'
               ? 'The server is ready.'
-              : `The server is starting up, which can take about a minute.${isSampleOffered ? ' The sample PDF works right away.' : ''}`}
+              : `The server is starting up, which can take about a minute.${isSampleOffered ? ' The questions below work right away.' : ''}`}
           </p>
         </div>
       )}

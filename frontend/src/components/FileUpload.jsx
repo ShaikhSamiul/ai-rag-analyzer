@@ -1,8 +1,8 @@
-import { useState, useRef } from 'react';
-import { flushSync } from 'react-dom';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import samplePage from '../assets/sample-page.webp';
 import { deleteSession, uploadPdf } from '../lib/api';
-import { openSample } from '../lib/sample';
+import { withTransition } from '../lib/motion';
+import { EXAMPLE_PAGE, EXAMPLES, loadSample, openSample } from '../lib/sample';
 import { createSessionId } from '../lib/session';
 
 const MAX_FILE_SIZE_MB = 5;
@@ -11,15 +11,25 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const formatFileSize = (bytes) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
+// Draws PDFs, which takes a lot of code, so it comes after the rest of the screen
+const SheetPage = lazy(() => import('./SheetPage').catch((error) => {
+  console.error('PDF viewer failed to load:', error);
+  return { default: () => null };
+}));
+
 /**
- * Upload screen: a sheet of paper to drop a PDF onto.
+ * Start screen: a sample PDF to ask about, and the choice of an own one. The sheet shows the page that
+ * answers a question about the sample, or the first page of the own PDF while the server reads it.
  * Validates file type and size, then sends the document to the backend API straight away.
  *
  * @param {Object} props
- * @param {Function} props.onReady - Called with { sessionId, overview, questions, file } once the PDF can be questioned.
+ * @param {Function} props.onReady - Called with { sessionId, overview, questions, file, messages } once the PDF can be
+ *   questioned, and with the question that was clicked if it is the sample.
  * @returns {JSX.Element} The rendered FileUpload component.
  */
 export default function FileUpload({ onReady }) {
+  const [sample, setSample] = useState(null);
+  const [example, setExample] = useState(EXAMPLES[0]); // The question whose answer is marked on the sheet
   const [file, setFile] = useState(null);
   const [error, setError] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -27,6 +37,16 @@ export default function FileUpload({ onReady }) {
   const inputRef = useRef(null);
   const chooseRef = useRef(null);
   const currentUploadRef = useRef(null); // Session id of the upload in progress; null once cancelled
+  // On a touch screen no question can be pointed at, so the picture of the page is enough
+  const [canPoint] = useState(() => window.matchMedia('(hover: hover)').matches);
+
+  useEffect(() => {
+    let isCurrent = true;
+    loadSample()
+      .then((loaded) => { if (isCurrent) setSample(loaded); })
+      .catch((err) => console.error('Sample error:', err));
+    return () => { isCurrent = false; };
+  }, []);
 
   const selectFile = (selected) => {
     if (!selected || isUploading) return;
@@ -39,47 +59,48 @@ export default function FileUpload({ onReady }) {
       setError(new Error(`That PDF is ${formatFileSize(selected.size)}. The limit is ${MAX_FILE_SIZE_MB} MB.`));
       return;
     }
-    setFile(selected);
     upload(selected);
   };
 
   const upload = async (selected) => {
     const sessionId = createSessionId();
     currentUploadRef.current = sessionId;
-    setIsUploading(true);
-    setError(null);
-    import('./PdfPages').catch(() => {}); // Have the page view ready when the chat opens
+    withTransition(() => {
+      setFile(selected);
+      setIsUploading(true);
+      setError(null);
+    });
     try {
       const { overview, questions } = await uploadPdf(selected, sessionId);
       if (currentUploadRef.current === sessionId) onReady({ sessionId, overview, questions, file: selected });
       else deleteSession(sessionId); // Cancelled, but the server finishes reading a PDF once it has started
     } catch (err) {
       console.error('Upload error:', err);
-      if (currentUploadRef.current !== sessionId) return;
-      setError(err);
-      setIsUploading(false);
+      if (currentUploadRef.current === sessionId) stopReading(err);
     }
   };
 
-  const trySample = async () => {
+  /** Back to the start, with an error if there was one. */
+  const stopReading = async (err = null) => {
+    currentUploadRef.current = null;
+    await withTransition(() => {
+      setIsUploading(false);
+      setError(err);
+    });
+    chooseRef.current?.focus();
+  };
+
+  const openExample = async (question, button) => {
     setError(null);
-    import('./PdfPages').catch(() => {});
     try {
-      onReady(await openSample());
+      onReady(await openSample(question), button);
     } catch (err) {
       console.error('Sample error:', err);
       setError(new Error('The sample didn’t load. Check your connection and try again.'));
     }
   };
 
-  const cancel = () => {
-    currentUploadRef.current = null;
-    flushSync(() => {
-      setFile(null);
-      setIsUploading(false);
-    });
-    chooseRef.current.focus();
-  };
+  const canRetry = file && error && !error.isFinal;
 
   return (
     <main
@@ -88,80 +109,87 @@ export default function FileUpload({ onReady }) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setIsDragging(false); }}
       onDrop={(e) => { e.preventDefault(); setIsDragging(false); selectFile(e.dataTransfer.files[0]); }}
     >
-      <div className="upload-intro">
-        <h1>Ask questions about a PDF</h1>
-        <p>
-          Each answer shows <mark>the exact sentences behind it</mark>, so you can check it against the document.
-        </p>
-      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="application/pdf"
+        hidden
+        onChange={(e) => { selectFile(e.target.files[0]); e.target.value = ''; }}
+      />
 
-      <div className={`sheet ${isDragging ? 'is-dragging' : ''}`} aria-busy={isUploading}>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="application/pdf"
-          hidden
-          onChange={(e) => { selectFile(e.target.files[0]); e.target.value = ''; }}
-        />
+      {isUploading ? (
+        <div className="upload-intro">
+          <h1 className="pdf-name">{file.name}</h1>
+          <p role="status"><span className="searching">Reading your PDF…</span></p>
+          <button type="button" className="text-button" onClick={() => stopReading()}>Cancel</button>
+        </div>
+      ) : (
+        <div className="upload-intro">
+          <h1>Ask questions about a PDF</h1>
+          <p>
+            Each answer shows <mark>the exact sentences behind it</mark>, so you can check it against the document.
+          </p>
 
-        {!file && (
-          <>
-            <p className="sheet-title">
-              <span className="drop-hint">Drop a PDF here</span>
-              <span className="touch-hint">Add your PDF</span>
-            </p>
-            <button ref={chooseRef} type="button" className="button" onClick={() => inputRef.current.click()}>
-              Choose PDF
-            </button>
-            <p className="sheet-limits">Up to {MAX_FILE_SIZE_MB} MB and about 30 pages. Scanned pages can’t be read.</p>
-            <p className="sheet-limits">
-              Don’t upload anything private. Google may use the text to improve its products, and people may read it.
-            </p>
-          </>
-        )}
-
-        {file && (
-          <>
-            <p key={file.name} className="sheet-title pdf-name">{file.name}</p>
-            {isUploading ? (
-              <>
-                <p className="sheet-note" role="status">Reading your PDF…</p>
-                <div className="reading-lines" aria-hidden="true">
-                  <span /><span /><span /><span /><span />
-                </div>
-                <button type="button" className="text-button" onClick={cancel}>Cancel</button>
-              </>
-            ) : (
-              <>
-                <p className="sheet-note">{formatFileSize(file.size)}</p>
-                <div className="sheet-actions">
-                  {!error?.isFinal && (
-                    <button type="button" className="button" onClick={() => upload(file)}>Try again</button>
-                  )}
+          <section className="examples">
+            <h2>Try it with a made-up company’s staff handbook</h2>
+            <ul>
+              {EXAMPLES.map((question) => (
+                <li key={question}>
                   <button
                     type="button"
-                    className={error?.isFinal ? 'button' : 'text-button'}
-                    onClick={() => inputRef.current.click()}
+                    className={question === example ? 'is-shown' : ''}
+                    onPointerEnter={() => setExample(question)}
+                    onFocus={() => setExample(question)}
+                    onClick={(e) => openExample(question, e.currentTarget)}
                   >
-                    Choose another PDF
+                    {question}
                   </button>
-                </div>
-              </>
-            )}
-          </>
-        )}
+                </li>
+              ))}
+            </ul>
+          </section>
 
-        {error && <p className="error" role="alert">{error.message}</p>}
+          <section className="own">
+            <h2>Or use your own</h2>
+            {error && <p className="error" role="alert">{error.message}</p>}
+            <div className="own-actions">
+              {canRetry && <button type="button" className="button" onClick={() => upload(file)}>Try again</button>}
+              <button
+                ref={chooseRef}
+                type="button"
+                className={canRetry ? 'text-button' : 'button'}
+                onClick={() => inputRef.current.click()}
+              >
+                {canRetry ? 'Choose another PDF' : 'Choose PDF'}
+              </button>
+              {!canRetry && <span className="drop-hint">or drop it anywhere</span>}
+            </div>
+            <p className="limits">
+              Up to {MAX_FILE_SIZE_MB} MB and about 30 pages. Scanned pages can’t be read. Don’t upload anything private:
+              Google may use the text to improve its products, and people may read it.
+            </p>
+          </section>
+        </div>
+      )}
 
-        {!isUploading && (
-          <button type="button" className="sample" onClick={trySample}>
-            <img src={samplePage} alt="" width="248" height="351" />
-            <span>
-              <strong>Try a sample PDF</strong>
-              A made-up company’s staff handbook
-            </span>
-          </button>
-        )}
+      {/* For the mouse, a click on the sample's page does the same as the question it answers */}
+      <div className="sheet-space">
+        <div
+          className={`sheet ${isDragging ? 'is-dragging' : ''} ${isUploading ? '' : 'is-sample'}`}
+          data-page={isUploading ? 1 : EXAMPLE_PAGE}
+          aria-hidden="true"
+          onClick={isUploading ? undefined : () => openExample(example)}
+        >
+          {!isUploading && <img src={samplePage} alt="" width="800" height="1132" />}
+          <div inert>
+            <Suspense>
+              {isUploading && <SheetPage key="own" file={file} number={1} />}
+              {!isUploading && sample && canPoint && (
+                <SheetPage key="sample" file={sample.file} number={EXAMPLE_PAGE} sources={sample.answers[example].sources} />
+              )}
+            </Suspense>
+          </div>
+        </div>
       </div>
     </main>
   );

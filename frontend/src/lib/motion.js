@@ -10,21 +10,28 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
  * @param {Function} update - Sets the state.
  * @param {Element} [from] - Element that turns into the one matching toSelector.
  * @param {string} [toSelector] - Last match in the updated page.
+ * @param {Function} [findSheet] - Resolves to the element that the sheet on the start screen turns into, or to null.
  * @returns {Promise<void>} Resolves once the update is applied, before the animation ends.
  */
-export async function withTransition(update, from, toSelector) {
+export async function withTransition(update, from, toSelector, findSheet) {
   if (!document.startViewTransition || prefersReducedMotion()) {
     flushSync(update);
     return;
   }
-  let to;
+  const named = []; // Elements in the updated page that something else moves to
+  const name = (element, transitionName) => {
+    if (!element) return;
+    element.style.viewTransitionName = transitionName;
+    named.push(element);
+  };
   if (from) from.style.viewTransitionName = 'moving';
-  const transition = document.startViewTransition(() => {
+  const transition = document.startViewTransition(async () => {
     flushSync(update);
-    if (!from) return;
-    from.style.viewTransitionName = '';
-    to = [...document.querySelectorAll(toSelector)].at(-1);
-    if (to) to.style.viewTransitionName = 'moving';
+    if (from) {
+      from.style.viewTransitionName = '';
+      name([...document.querySelectorAll(toSelector)].at(-1), 'moving');
+    }
+    name(await findSheet?.(), 'sheet');
   });
   transition.ready.catch(() => {}); // The browser skips the animation when the tab is hidden
 
@@ -41,9 +48,25 @@ export async function withTransition(update, from, toSelector) {
   document.addEventListener('click', passClick);
   transition.finished.finally(() => {
     document.removeEventListener('click', passClick);
-    if (to) to.style.viewTransitionName = '';
+    for (const element of named) element.style.viewTransitionName = '';
   });
   await transition.updateCallbackDone;
+}
+
+/**
+ * Waits up to a second for the viewer beside the chat to open, and resolves to one of its pages.
+ * To null if the top of that page isn't in view, or there is no viewer, as on a phone.
+ */
+export async function findPage(number) {
+  if (!document.querySelector('.has-panel')) return null;
+  // It scrolls to its marks, but has none if the PDF came without an introduction
+  const isOpen = () => document.querySelector(document.querySelector('.cited') ? '.pdf-mark' : '.pdf-paper');
+  for (let tries = 0; tries < 50 && !isOpen(); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const page = document.querySelector(`.pdf-page[data-page="${number}"] .pdf-paper`);
+  if (!page) return null;
+  const { top } = page.getBoundingClientRect();
+  return top >= page.closest('.passages-body').getBoundingClientRect().top && top < window.innerHeight / 2 ? page : null;
 }
 
 /** Resolves once a new question has moved into its place. */
