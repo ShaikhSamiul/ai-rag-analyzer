@@ -252,7 +252,13 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
           <div className="column" ref={contentRef}>
             {overview && (
               <section className="overview" aria-label="At a glance">
-                <AnswerText messageId="overview" text={overview.text} onCite={handleCite} />
+                <AnswerText
+                  messageId="overview"
+                  text={overview.text}
+                  sources={overview.sources}
+                  opened={selection?.messageId === 'overview' ? selection : null}
+                  onCite={handleCite}
+                />
               </section>
             )}
 
@@ -296,6 +302,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
                   key={message.id}
                   message={message}
                   isLast={index === messages.length - 1}
+                  opened={selection?.messageId === message.id ? selection : null}
                   onCite={handleCite}
                   onRetry={() => retry()}
                   onReupload={file && (() => retry({ isReuploading: true }))}

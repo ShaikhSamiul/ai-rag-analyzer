@@ -1,5 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { AnswerContext } from './answerContext';
+import Citation from './Citation';
 import { linkCitations, plainCitations, tidyPartial } from '../lib/citations';
 import { useSmoothText } from '../lib/motion';
 
@@ -32,6 +34,19 @@ function CodeBlock({ node, children }) {
   );
 }
 
+/** A link in an answer. Citations are links too, made by linkCitations. */
+function AnswerLink({ href, children }) {
+  const [, passageId, labels] = href?.match(/^#cite-(\d+)((?:-[a-z]+)*)$/) ?? [];
+  if (!passageId) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+  return (
+    <Citation passageId={Number(passageId)} labels={labels.split('-').slice(1)}>
+      {children.slice(0, -passageId.length)}
+    </Citation>
+  );
+}
+
+const COMPONENTS = { a: AnswerLink, pre: CodeBlock };
+
 /**
  * Renders an answer's markdown, with citations as buttons that open their sentences in the PDF.
  * Memoised so finished answers don't re-render (and lose focus) while another one streams.
@@ -39,34 +54,17 @@ function CodeBlock({ node, children }) {
  * @param {Object} props
  * @param {string} props.messageId - ID of the answer, passed back when a citation is opened.
  * @param {string} props.text - Markdown text of the answer.
+ * @param {Array} props.sources - The passages it cites.
+ * @param {Object} [props.opened] - The citation that is open in the PDF, if it belongs to this answer.
  * @param {Function} props.onCite - Called with (messageId, passageId, button, labels of the cited sentences).
  */
-export const AnswerText = memo(function AnswerText({ messageId, text, onCite }) {
-  const components = useMemo(() => ({
-    a: ({ href, children }) => {
-      const [, passageId, labels] = href?.match(/^#cite-(\d+)((?:-[a-z]+)*)$/) ?? [];
-      if (!passageId) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
-      return (
-        <span className="cited-word">
-          {children.slice(0, -passageId.length)}
-          <button
-            type="button"
-            className="citation"
-            aria-label={`Show passage ${passageId}`}
-            onClick={(e) => onCite(messageId, Number(passageId), e.currentTarget, labels.match(/[a-z]+/g))}
-          >
-            {passageId}
-          </button>
-        </span>
-      );
-    },
-    pre: CodeBlock,
-  }), [messageId, onCite]);
-
+export const AnswerText = memo(function AnswerText({ messageId, text, sources, opened, onCite }) {
+  const context = useMemo(() => ({ messageId, sources, opened, onCite }), [messageId, sources, opened, onCite]);
+  const markdown = useMemo(() => <ReactMarkdown components={COMPONENTS}>{linkCitations(text)}</ReactMarkdown>, [text]);
   return (
-    <div className="answer-text">
-      <ReactMarkdown components={components}>{linkCitations(text)}</ReactMarkdown>
-    </div>
+    <AnswerContext value={context}>
+      <div className="answer-text">{markdown}</div>
+    </AnswerContext>
   );
 });
 
@@ -76,13 +74,14 @@ export const AnswerText = memo(function AnswerText({ messageId, text, onCite }) 
  * @param {Object} props
  * @param {Object} props.message - The answer message.
  * @param {boolean} props.isLast - Whether this is the latest answer.
+ * @param {Object} [props.opened] - The citation that is open in the PDF, if it belongs to this answer.
  * @param {Function} props.onCite - Called with (messageId, passageId, button, labels). Without labels it is the whole passage.
  * @param {Function} props.onRetry - Asks the question again.
  * @param {Function} [props.onReupload] - Uploads the PDF again and asks the question again. Missing without a PDF.
  * @param {Function} props.onEdit - Called with the button that was clicked, to edit the question.
  * @param {Function} props.onAsk - Called with (text, button) for a suggested question.
  */
-export default function Answer({ message, isLast, onCite, onRetry, onReupload, onEdit, onAsk }) {
+export default function Answer({ message, isLast, opened, onCite, onRetry, onReupload, onEdit, onAsk }) {
   const shownText = useSmoothText(message.text);
   const isArriving = message.status === 'streaming' || shownText.length < message.text.length;
   const isComplete = message.status === 'done' && !isArriving;
@@ -93,6 +92,8 @@ export default function Answer({ message, isLast, onCite, onRetry, onReupload, o
         <AnswerText
           messageId={message.id}
           text={isComplete ? shownText : tidyPartial(shownText)}
+          sources={message.sources}
+          opened={opened}
           onCite={onCite}
         />
       )}
