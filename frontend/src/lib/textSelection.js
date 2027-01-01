@@ -1,3 +1,19 @@
+// The rest of a word or a number that is cut off: the 00 of 1,2|00, but not the full stop after a word
+const WORD = String.raw`[\p{L}\p{N}]`;
+const STARTS_IN_WORD = new RegExp(`^${WORD}`, 'u');
+const ENDS_IN_WORD = new RegExp(`${WORD}$`, 'u');
+const REST_BEFORE = new RegExp(`(?:${WORD}|(?<=${WORD})[.,:’'-])*$`, 'u');
+const REST_AFTER = new RegExp(`^(?:${WORD}|[.,:’'-](?=${WORD}))*`, 'u');
+
+/** The text of a selection on one line. A word at either end that is only partly selected is completed. */
+export function selectedText(selection) {
+  const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0);
+  const [first = '', last = ''] = [startContainer.data, endContainer.data];
+  const before = STARTS_IN_WORD.test(first.slice(startOffset)) ? first.slice(0, startOffset).match(REST_BEFORE)[0] : '';
+  const after = ENDS_IN_WORD.test(last.slice(0, endOffset)) ? last.slice(endOffset).match(REST_AFTER)[0] : '';
+  return `${before}${selection.toString()}${after}`.replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Keeps a selection from jumping to the end of the page while the pointer is between two lines. A browser selects up
  * to the element under the pointer, and there that is the page itself. So an invisible element covers the page during a

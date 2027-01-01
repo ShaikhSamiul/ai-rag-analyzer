@@ -9,6 +9,7 @@ import { chatToMarkdown } from './exportChat.js';
 import { highlightPdf } from './highlightPdf.js';
 import { markPassage } from './passageMarks.js';
 import { EXAMPLE_PAGE, EXAMPLES } from './sample.js';
+import { selectedText } from './textSelection.js';
 
 const streamOf = (...parts) => new Blob(parts).stream();
 
@@ -93,6 +94,21 @@ test('checks figures only, and underlines the missing ones', () => {
   const text = 'It is 5 days, or 60 hours [1a].';
   assert.equal(linkFigures(text, checkFigures(text, []).missing), 'It is [5](#check) days, or [60](#check) hours [1a].');
   assert.equal(dropMissing('A lease [1a]\n\n- Rent: 900 euros\n- Pets: none', [{ content: '800 euros' }]), 'A lease [1a]\n\n- Pets: none');
+});
+
+test('completes a word that a selection cuts off', () => {
+  const text = 'Rent: 1,200 euros a month,  in advance. Pay by 9:30.';
+  const select = (part) => {
+    const [start, end] = [text.indexOf(part), text.indexOf(part) + part.length];
+    const ends = { startContainer: { data: text }, startOffset: start, endContainer: { data: text }, endOffset: end };
+    return selectedText({ getRangeAt: () => ends, toString: () => part });
+  };
+  assert.equal(select('200 eur'), '1,200 euros');
+  assert.equal(select('nt: 1'), 'Rent: 1,200');
+  assert.equal(select('a month'), 'a month');
+  assert.equal(select(' month,  in adv'), 'month, in advance');
+  assert.equal(select('by 9:'), 'by 9:');
+  assert.equal(select('30'), '9:30');
 });
 
 test('exports questions, answers and passages', () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { keepSelectionSteady } from '../lib/textSelection';
+import { keepSelectionSteady, selectedText } from '../lib/textSelection';
 
 const LONGEST = 1500; // Characters of a selection that can be asked about
 const WIDTH = '15rem';
@@ -26,8 +26,9 @@ export default function SelectionMenu({ pagesRef, onAsk }) {
 
     const read = () => {
       const selection = document.getSelection();
-      const text = selection.toString().replace(/\s+/g, ' ').trim();
-      if (text.length < 2 || !pages.contains(selection.anchorNode) || !pages.contains(selection.focusNode)) {
+      const isOnPages = !selection.isCollapsed && pages.contains(selection.anchorNode) && pages.contains(selection.focusNode);
+      const text = isOnPages ? selectedText(selection) : '';
+      if (text.length < 2) {
         setSelected(null);
         return;
       }
