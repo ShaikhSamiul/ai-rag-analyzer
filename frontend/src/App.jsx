@@ -7,7 +7,7 @@ import ServerStatusBanner from './components/ServerStatusBanner';
 import { deleteSession, uploadPdf } from './lib/api';
 import { SAMPLE_ID } from './lib/sample';
 import { clearSession, createSessionId, loadPdf, loadSession, removeOldPdfs, removePdf, saveSession, storePdf } from './lib/session';
-import { findPage, withTransition } from './lib/motion';
+import { findPage, pageInView, withTransition } from './lib/motion';
 
 /**
  * Root component. Shows the upload screen until a PDF is ready, then the chat for that PDF.
@@ -44,6 +44,11 @@ export default function App() {
   const handleChangePdf = () => {
     if (pdf.sessionId !== SAMPLE_ID) deleteSession(pdf.sessionId);
     clearSession(pdf.sessionId);
+    // The page in the viewer turns back into the sheet on the start screen, unless its top is scrolled out of view
+    const page = pageInView()?.querySelector('.pdf-paper');
+    if (page && page.getBoundingClientRect().top >= page.closest('.passages-body').getBoundingClientRect().top) {
+      page.style.viewTransitionName = 'sheet';
+    }
     withTransition(() => setPdf(null));
   };
 

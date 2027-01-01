@@ -23,14 +23,17 @@ graph TD
     PassagesPanel --> PdfPages[PdfPages.jsx<br/>PDF with the sentences marked]
     PdfPages --> SelectionMenu[SelectionMenu.jsx<br/>Ask about selected text]
     PdfPages --> PdfPage[PdfPage.jsx<br/>Draws a page and its marks]
+    PdfPages --> ReadingLines[ReadingLines.jsx<br/>Highlighter over every line]
     SheetPage --> PdfPage
+    SheetPage --> ReadingLines
 ```
 
 ### Component Breakdown
 * **`App.jsx`:** Holds the current PDF (`{ sessionId, name, overview, questions, messages }`) and shows either the start screen or the chat. Restores both after a reload, and deletes the session when the user changes PDF.
 * **`ServerStatusBanner.jsx`:** Pings `GET /wakeup` on page load and shows a notice if the backend takes longer than 3 seconds.
 * **`FileUpload.jsx`:** Start screen. Offers three questions about the sample PDF, and a file picker with drag-and-drop for an own one. Checks type and size (5 MB), then sends the file to `POST /upload` straight away. Can be cancelled.
-* **`SheetPage.jsx`:** The page on the start screen. Shows the answer to the question that is pointed at, or a highlighter running over the first page of an own PDF while the server reads it.
+* **`SheetPage.jsx`:** The page on the start screen. Shows the answer to the question that is pointed at, or the first page of an own PDF while the server reads it.
+* **`ReadingLines.jsx`:** A highlighter running over every line of a page, while the PDF is read or searched.
 * **`ChatInterface.jsx`:** The overview, the message list, the question box, and export, clear and change actions. Streams answers from `POST /chat/stream`, or shows the saved ones for the sample's suggested questions.
 * **`Answer.jsx`:** Renders an answer's markdown and underlines figures that aren't in the passages it cites.
 * **`Citation.jsx`:** Turns a citation such as `[2c]` into a button that opens the PDF at the cited sentence, and shows that sentence while it is pointed at.
@@ -77,7 +80,10 @@ Run the following commands from the `frontend/` directory:
 All styles are in `App.css`. Colours are tokens at the top of the file, with dark values under `prefers-color-scheme: dark`. Highlighter yellow (`--mark`) is the only accent, kept for citations and the text they point to. The font, Instrument Sans, is served from `src/assets/`.
 
 ### Motion
+* Movement shows what the app is doing. The highlighter runs over the page in view while the PDF is searched, the words of an answer fade in as they arrive, and a citation draws the highlight over its sentence.
+* When the app opens, the start screen marks the answers to its three questions in turn. Pointing at a question stops that.
 * Durations and the single easing curve are tokens (`--ease`, `--quick`, `--move`) in `App.css`.
 * Screen changes use the browser's View Transitions through `withTransition` in `lib/motion.js`. The page on the start screen moves into the viewer, and a clicked question becomes the heading. Browsers without View Transitions switch instantly.
+* The background of the passage tabs moves with CSS anchor positioning, and the search details unfold with `interpolate-size`. Other browsers show both without movement.
 * `useSmoothText` evens out streamed text, and `useFollowScroll` keeps the latest text in view until the reader scrolls up.
 * With "reduce motion" turned on in the system settings, everything changes instantly.

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { checkFigures } from '../lib/checkFigures';
 import { pageLabel, sentencesToMark, splitPassage } from '../lib/citations';
+import { prefersReducedMotion } from '../lib/motion';
 
 const NO_PASSAGES = [];
 
@@ -76,10 +77,11 @@ function SearchDetails({ answer: { text, sources, search }, question, known }) {
  * @param {{passageId: number, labels: string[]}|null} props.selection - The citation or passage the reader opened.
  * @param {Function} props.onSelect - Called with a passage's id.
  * @param {Function} props.onAsk - Called with text that was selected on a page, and the question if there already is one.
+ * @param {boolean} props.isSearching - Whether the PDF is being searched for the next answer.
  * @param {boolean} props.isOpen - Stays mounted while closed so it can slide both ways.
  * @param {Function} props.onClose - Hides the panel.
  */
-export default function PassagesPanel({ file, answer, question, known, selection, onSelect, onAsk, isOpen, onClose }) {
+export default function PassagesPanel({ file, answer, question, known, selection, onSelect, onAsk, isSearching, isOpen, onClose }) {
   const passages = answer?.sources ?? NO_PASSAGES;
   const [chosenView, setChosenView] = useState('pages');
   const [isZoomed, setIsZoomed] = useState(false);
@@ -109,6 +111,8 @@ export default function PassagesPanel({ file, answer, question, known, selection
     const body = bodyRef.current;
     const mark = body.querySelector('.pdf-mark.is-open');
     const view = body.getBoundingClientRect();
+    const frame = body.querySelector('.pdf-frame');
+    const from = frame?.getBoundingClientRect();
     const markTop = mark ? mark.getBoundingClientRect().top - view.top : -1;
     const middle = (body.scrollTop + body.clientHeight / 2) / body.scrollHeight;
     flushSync(() => setIsZoomed(!isZoomed));
@@ -120,6 +124,10 @@ export default function PassagesPanel({ file, answer, question, known, selection
       left: mark ? body.scrollLeft + zoomed.left - view.left - 24 : 0,
       behavior: 'instant',
     });
+    if (!frame || prefersReducedMotion()) return;
+    const to = frame.getBoundingClientRect();
+    const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
+    frame.animate({ transformOrigin: ['0 0', '0 0'], transform: [start, 'none'] }, { duration: 450, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   };
 
   return (
@@ -182,6 +190,7 @@ export default function PassagesPanel({ file, answer, question, known, selection
             onSelect={onSelect}
             onAsk={onAsk}
             isZoomed={isZoomed}
+            isSearching={isSearching}
             scrollerRef={bodyRef}
           />
         )}

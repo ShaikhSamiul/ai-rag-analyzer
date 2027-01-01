@@ -52,7 +52,20 @@ function Table({ children }) {
   return <div className="table-scroll" tabIndex={0} role="region" aria-label="Table"><table>{children}</table></div>;
 }
 
+/** Puts each word in an element of its own, so it fades in when it arrives. Not in links, whose text is read by AnswerLink. */
+function splitWords(node) {
+  if (!node.children || ['a', 'pre', 'code'].includes(node.tagName)) return;
+  node.children = node.children.flatMap((child) => {
+    splitWords(child);
+    if (child.type !== 'text' || !child.value.trim()) return child;
+    return child.value.split(/(?<=\s)/).map((word) => (
+      { type: 'element', tagName: 'span', properties: { className: 'word' }, children: [{ type: 'text', value: word }] }
+    ));
+  });
+}
+
 const PLUGINS = [remarkGfm];
+const ARRIVING_PLUGINS = [() => splitWords];
 const COMPONENTS = { a: AnswerLink, pre: CodeBlock, table: Table };
 
 /**
@@ -62,13 +75,18 @@ const COMPONENTS = { a: AnswerLink, pre: CodeBlock, table: Table };
  * @param {Object} props
  * @param {string} props.messageId - ID of the answer, passed back when a citation is opened.
  * @param {string} props.text - Markdown text of the answer.
+ * @param {boolean} [props.isArriving] - Whether more of it is to come.
  * @param {Array} props.sources - The passages it cites.
  * @param {Object} [props.opened] - The citation that is open in the PDF, if it belongs to this answer.
  * @param {Function} props.onCite - Called with (messageId, passageId, button, labels of the cited sentences).
  */
-export const AnswerText = memo(function AnswerText({ messageId, text, sources, opened, onCite }) {
+export const AnswerText = memo(function AnswerText({ messageId, text, isArriving, sources, opened, onCite }) {
   const context = useMemo(() => ({ messageId, sources, opened, onCite }), [messageId, sources, opened, onCite]);
-  const markdown = useMemo(() => <ReactMarkdown remarkPlugins={PLUGINS} components={COMPONENTS}>{linkCitations(text)}</ReactMarkdown>, [text]);
+  const markdown = useMemo(() => (
+    <ReactMarkdown remarkPlugins={PLUGINS} rehypePlugins={isArriving ? ARRIVING_PLUGINS : undefined} components={COMPONENTS}>
+      {linkCitations(text)}
+    </ReactMarkdown>
+  ), [text, isArriving]);
   return (
     <AnswerContext value={context}>
       <div className="answer-text">{markdown}</div>
@@ -106,6 +124,7 @@ export default function Answer({ message, known, isLast, opened, onCite, onRetry
         <AnswerText
           messageId={message.id}
           text={isComplete ? linkFigures(shownText, missing) : tidyPartial(shownText)}
+          isArriving={isArriving}
           sources={message.sources}
           opened={opened}
           onCite={onCite}
@@ -163,7 +182,7 @@ export default function Answer({ message, known, isLast, opened, onCite, onRetry
             <ul className="follow-ups" aria-label="Suggested questions">
               {message.followUps.map((text) => (
                 <li key={text}>
-                  <button type="button" onClick={(e) => onAsk(text, e.currentTarget)}>{text}</button>
+                  <button type="button" onClick={(e) => onAsk(text, e.currentTarget)}><span>{text}</span></button>
                 </li>
               ))}
             </ul>

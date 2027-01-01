@@ -224,6 +224,20 @@ mark {
   font-size: 1.1875rem;
 }
 
+/* The highlighter is drawn through the words, line by line */
+.upload-intro > p mark,
+.cited-text mark {
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 100% 100%;
+  box-decoration-break: slice;
+  -webkit-box-decoration-break: slice;
+}
+
+/* The sentence above the pages on a phone waits until the PDF has slid in */
+.upload-intro > p mark,
+.passages:not([inert]) .cited-text mark {
+  animation: highlight 0.9s ease-in-out 0.6s backwards;
+}
+
 .upload-intro > .text-button {
   margin-top: 0.75rem;
 }
@@ -248,17 +262,30 @@ mark {
   background: none;
   font-size: 1.1875rem;
   text-align: left;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
-  transition: text-decoration-color var(--quick);
+}
+
+/* A question's underline is drawn over its thin line, from the left */
+:is(.examples, .starters, .follow-ups) button > span {
+  --thin: var(--line);
+  --drawn: currentColor;
+  --thickness: 1px;
+  padding-bottom: 0.15em;
+  background:
+    linear-gradient(var(--drawn), var(--drawn)) no-repeat 0 100% / 0% var(--thickness),
+    linear-gradient(var(--thin), var(--thin)) no-repeat 0 100% / 100% 1px;
+  transition: background-size var(--move) var(--ease);
+}
+
+:is(.starters, .follow-ups) button:hover > span,
+.examples button.is-shown > span {
+  background-size: 100% var(--thickness), 100% 1px;
 }
 
 /* In the colour of its answer on the page */
-.examples button.is-shown {
-  text-decoration-color: var(--mark);
-  text-decoration-thickness: 3px;
+.examples button > span {
+  --thin: color-mix(in srgb, var(--muted) 50%, transparent);
+  --drawn: var(--mark);
+  --thickness: 3px;
 }
 
 .own-actions {
@@ -304,12 +331,24 @@ mark {
   background: #fff; /* Paper stays white in dark mode */
   box-shadow: var(--shadow);
   outline: 3px solid transparent;
-  transition: scale var(--move) var(--ease), outline-color var(--quick);
+  transition: scale var(--move) var(--ease), translate var(--move) var(--ease), box-shadow var(--move) var(--ease), outline-color var(--quick);
   view-transition-name: sheet;
+}
+
+/* A sheet of paper that is slid onto the desk */
+.sheet.is-arriving {
+  animation: arrive 1s var(--ease);
 }
 
 .sheet.is-sample {
   cursor: pointer;
+}
+
+@media (hover: hover) {
+  .sheet-space:hover .sheet.is-sample {
+    translate: 0 -0.5rem;
+    box-shadow: 0 2px 4px rgb(25 28 31 / 0.08), 0 26px 56px rgb(25 28 31 / 0.18);
+  }
 }
 
 .sheet img {
@@ -320,6 +359,15 @@ mark {
 
 .sheet .pdf-paper {
   box-shadow: none;
+}
+
+/* The drawn page fades in over the picture of it, where the first answer is marked already */
+.sheet.is-sample .pdf-paper {
+  background: none;
+}
+
+.sheet.is-sample:not(:has(.is-wiped)) .pdf-mark {
+  animation: none;
 }
 
 .sheet img + div {
@@ -352,10 +400,19 @@ mark {
   animation: read-line calc(var(--lines) * var(--step) + 0.8s) linear calc(var(--line) * var(--step)) infinite backwards;
 }
 
+.pdf-mark.is-read.is-fast {
+  --step: min(0.06s, 2.4s / var(--lines));
+}
+
 @keyframes read-line {
   0% { transform: scaleX(0); opacity: 1; }
   4% { transform: scaleX(1); opacity: 1; }
   20%, 100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* Visible from the start, because a fade would delay the largest part of the page */
+@keyframes arrive {
+  from { translate: 0 6rem; rotate: 2deg; }
 }
 
 @keyframes highlight-line {
@@ -410,6 +467,7 @@ mark {
   display: flex;
   gap: 1.35rem;
   transition: opacity 0.25s;
+  animation: fade 0.4s;
 }
 
 .is-hidden {
@@ -501,19 +559,10 @@ mark {
   border: 0;
   background: none;
   text-align: left;
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 0.3em;
-  transition: text-decoration-color var(--quick);
 }
 
 .starters button {
   font-size: 1.125rem;
-}
-
-.starters button:hover,
-.follow-ups button:hover {
-  text-decoration-color: currentColor;
 }
 
 .question {
@@ -560,6 +609,12 @@ mark {
 .answer-text {
   font-size: 1.0625rem;
   line-height: 1.65;
+}
+
+/* Each word of an answer, while it arrives */
+.word,
+.cited-word {
+  animation: fade 0.6s;
 }
 
 .answer-text > * + * {
@@ -621,6 +676,7 @@ mark {
 .missing-figure {
   text-decoration: underline wavy var(--danger) 1.5px;
   text-underline-offset: 0.22em;
+  animation: underline 0.6s 0.2s backwards;
 }
 
 .code-block {
@@ -648,8 +704,12 @@ mark {
   font-size: 0.82em;
   font-weight: 600;
   line-height: 1.5;
-  transition: background-color var(--quick), color var(--quick);
+  transition: background-color var(--quick), color var(--quick), scale 0.3s var(--ease);
   animation: pop 0.35s var(--ease);
+}
+
+.citation:active {
+  scale: 0.88;
 }
 
 /* Larger touch target than the visible number */
@@ -844,8 +904,14 @@ mark {
   outline-offset: -2px;
 }
 
+/* Pages in the column never stick out at the side, except for a moment while they shrink to fit it */
+.passages-body:has(.pdf-frame:not(.is-zoomed)) {
+  overflow-x: hidden;
+}
+
 /* The answer's passages, to step through them on the pages */
 .cited {
+  position: relative;
   display: flex;
   flex-shrink: 0;
   gap: 0.35rem;
@@ -855,6 +921,8 @@ mark {
 }
 
 .cited button {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -880,6 +948,28 @@ mark {
 .cited [aria-pressed='true'] {
   background: var(--sheet);
   color: var(--ink);
+}
+
+/* The background moves from one passage to the next, in browsers that can attach it to a button */
+@supports (anchor-name: --shown) {
+  .cited [aria-pressed='true'] {
+    anchor-name: --shown;
+    background: none;
+  }
+
+  .cited::before {
+    content: '';
+    position: absolute;
+    position-anchor: --shown;
+    top: anchor(top);
+    left: anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+    border-radius: 6px;
+    background: var(--sheet);
+    transition: left var(--move) var(--ease), width var(--move) var(--ease);
+    animation: fade 0.5s;
+  }
 }
 
 .cited .passage-number {
@@ -950,6 +1040,12 @@ mark {
   animation: draw 0.4s ease-out backwards;
 }
 
+.pdf-mark.is-wiped {
+  background: #ffe45c;
+  transform-origin: right;
+  animation: wipe 0.3s ease-in forwards;
+}
+
 /* The citation's number, on a flag at the edge of the paper */
 .pdf-number {
   position: absolute;
@@ -961,6 +1057,7 @@ mark {
   background: #fff0a0;
   color: #191c1f;
   translate: 0 -50%;
+  animation: flag var(--move) var(--ease) 0.25s backwards;
 }
 
 .pdf-number.is-open {
@@ -1080,6 +1177,20 @@ mark {
 
 .search-details {
   margin-top: 0.75rem;
+  interpolate-size: allow-keywords;
+}
+
+/* Unfolds in browsers that can animate to a height of auto, and opens at once in the others */
+.search-details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height var(--move) var(--ease), opacity 0.25s, content-visibility var(--move) allow-discrete;
+}
+
+.search-details[open]::details-content {
+  height: auto;
+  opacity: 1;
 }
 
 .search-details summary {
@@ -1332,7 +1443,9 @@ mark {
 }
 
 /* Things arriving: a short rise, in reading order */
-.upload-intro > *,
+.upload-intro > :not(.examples),
+.examples h2,
+.examples li,
 .own .error,
 .overview .answer-text > p,
 .overview li,
@@ -1353,11 +1466,17 @@ mark {
 
 .upload-intro > :nth-child(2),
 .follow-ups li:nth-child(1),
-:is(.starters, .passages-list) li:nth-child(1) { animation-delay: 0.06s; }
+:is(.overview, .starters, .passages-list) li:nth-child(1) { animation-delay: 0.06s; }
+.examples h2,
 .follow-ups li:nth-child(2),
-:is(.starters, .passages-list) li:nth-child(2) { animation-delay: 0.12s; }
-:is(.starters, .passages-list) li:nth-child(3) { animation-delay: 0.18s; }
-:is(.starters, .passages-list) li:nth-child(n + 4) { animation-delay: 0.24s; }
+:is(.overview, .starters, .passages-list) li:nth-child(2) { animation-delay: 0.12s; }
+.examples li:nth-child(1),
+:is(.overview, .starters, .passages-list) li:nth-child(3) { animation-delay: 0.18s; }
+.examples li:nth-child(2),
+:is(.overview, .starters, .passages-list) li:nth-child(n + 4) { animation-delay: 0.24s; }
+.examples li:nth-child(3),
+.overview li:nth-child(n + 5) { animation-delay: 0.3s; }
+.upload-intro > .own { animation-delay: 0.36s; }
 
 @keyframes rise {
   from { opacity: 0; translate: 0 0.875rem; }
@@ -1369,6 +1488,18 @@ mark {
 
 @keyframes draw {
   from { transform: scaleX(0); }
+}
+
+@keyframes wipe {
+  to { transform: scaleX(0); }
+}
+
+@keyframes flag {
+  from { translate: -100% -50%; }
+}
+
+@keyframes underline {
+  from { text-decoration-color: transparent; }
 }
 
 @keyframes highlight {
@@ -1447,7 +1578,16 @@ mark {
     scroll-behavior: auto !important;
   }
 
+  .search-details::details-content {
+    transition: none;
+  }
+
   .server-notice.is-ready {
     animation-delay: 1.4s !important;
+  }
+
+  /* Without motion it would only colour the whole page */
+  .pdf-mark.is-read {
+    display: none;
   }
 }

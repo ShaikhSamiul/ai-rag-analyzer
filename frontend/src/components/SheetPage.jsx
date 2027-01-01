@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import PdfPage from './PdfPage';
-import { locateCitations, locateLines } from '../lib/passageMarks';
+import ReadingLines from './ReadingLines';
+import { locateCitations } from '../lib/passageMarks';
 import { openPdf } from '../lib/pdf';
 
 /**
@@ -11,34 +12,36 @@ import { openPdf } from '../lib/pdf';
  * @param {Blob} props.file - The PDF.
  * @param {number} props.number - The page to show.
  * @param {Array} [props.sources] - The passages the answer cites.
+ * @param {Function} [props.onShow] - Called with true when the page is there.
  */
-export default function SheetPage({ file, number, sources }) {
+export default function SheetPage({ file, number, sources, onShow }) {
   const [page, setPage] = useState(null);
-  const [marks, setMarks] = useState([]);
+  // The marks of the last answer are wiped away while those of the new one are drawn
+  const [{ marks, oldMarks }, setMarked] = useState({ marks: [], oldMarks: [] });
 
   useEffect(() => {
     let isCurrent = true;
     openPdf(file)
       .then(async (pages) => {
-        const opened = pages[number - 1];
-        const found = sources ? await locateCitations(pages, sources, sources[0]) : await locateLines(opened.page);
+        const found = sources ? await locateCitations(pages, sources, sources[0]) : [];
         if (!isCurrent) return;
-        setPage(opened);
-        setMarks(found);
+        setPage(pages[number - 1]);
+        setMarked((shown) => ({ marks: found, oldMarks: shown.marks }));
+        onShow?.(true);
       })
       .catch((error) => { if (isCurrent) console.error('The page could not be shown:', error); });
     return () => { isCurrent = false; };
-  }, [file, number, sources]);
+  }, [file, number, sources, onShow]);
 
   if (!page) return null;
-  if (sources) return <PdfPage page={page} marks={marks} />;
   return (
-    <PdfPage page={page}>
-      {marks.map(({ left, top, width, height }, line) => (
+    <PdfPage page={page} marks={marks}>
+      {!sources && <ReadingLines page={page} />}
+      {oldMarks.map(({ left, top, width, height }) => (
         <span
-          key={line}
-          className="pdf-mark is-read"
-          style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, '--line': line, '--lines': marks.length }}
+          key={`${left} ${top}`}
+          className="pdf-mark is-wiped"
+          style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
         />
       ))}
     </PdfPage>

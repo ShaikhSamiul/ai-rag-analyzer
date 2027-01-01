@@ -1,12 +1,16 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import samplePage from '../assets/sample-page.webp';
 import { deleteSession, uploadPdf } from '../lib/api';
-import { withTransition } from '../lib/motion';
+import { prefersReducedMotion, withTransition } from '../lib/motion';
 import { EXAMPLE_PAGE, EXAMPLES, loadSample, openSample } from '../lib/sample';
 import { createSessionId } from '../lib/session';
 
 const MAX_FILE_SIZE_MB = 5;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+const TOUR_STEP = 2600; // How long each answer is shown before the next one
+
+let isFirstScreen = true; // The sheet slides in and shows the answers when the page opens, but not after a chat
 
 const formatFileSize = (bytes) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -39,6 +43,9 @@ export default function FileUpload({ onReady }) {
   const currentUploadRef = useRef(null); // Session id of the upload in progress; null once cancelled
   // On a touch screen no question can be pointed at, so the picture of the page is enough
   const [canPoint] = useState(() => window.matchMedia('(hover: hover)').matches);
+  const [isArriving] = useState(isFirstScreen);
+  const [isTouring, setIsTouring] = useState(isFirstScreen && !prefersReducedMotion());
+  const [isPageShown, setIsPageShown] = useState(false);
 
   useEffect(() => {
     let isCurrent = true;
@@ -50,6 +57,25 @@ export default function FileUpload({ onReady }) {
       .catch((err) => console.error('Sample error:', err));
     return () => { isCurrent = false; };
   }, [canPoint]);
+
+  useEffect(() => { isFirstScreen = false; }, []);
+
+  // Marks the answer to each question once, so the page shows what it does before anyone points at it
+  useEffect(() => {
+    if (!isTouring || !isPageShown) return;
+    let step = 0;
+    const timer = setInterval(() => {
+      step += 1;
+      setExample(EXAMPLES[step % EXAMPLES.length]);
+      if (step === EXAMPLES.length) setIsTouring(false);
+    }, TOUR_STEP);
+    return () => clearInterval(timer);
+  }, [isTouring, isPageShown]);
+
+  const pointAt = (question) => {
+    setIsTouring(false);
+    setExample(question);
+  };
 
   const selectFile = (selected) => {
     if (!selected || isUploading) return;
@@ -141,11 +167,11 @@ export default function FileUpload({ onReady }) {
                   <button
                     type="button"
                     className={question === example ? 'is-shown' : ''}
-                    onPointerEnter={() => setExample(question)}
-                    onFocus={() => setExample(question)}
+                    onPointerEnter={() => pointAt(question)}
+                    onFocus={() => pointAt(question)}
                     onClick={(e) => openExample(question, e.currentTarget)}
                   >
-                    {question}
+                    <span>{question}</span>
                   </button>
                 </li>
               ))}
@@ -178,7 +204,7 @@ export default function FileUpload({ onReady }) {
       {/* For the mouse, a click on the sample's page does the same as the question it answers */}
       <div className="sheet-space">
         <div
-          className={`sheet ${isDragging ? 'is-dragging' : ''} ${isUploading ? '' : 'is-sample'}`}
+          className={`sheet ${isDragging ? 'is-dragging' : ''} ${isUploading ? '' : 'is-sample'} ${isArriving ? 'is-arriving' : ''}`}
           data-page={isUploading ? 1 : EXAMPLE_PAGE}
           aria-hidden="true"
           onClick={isUploading ? undefined : () => openExample(example)}
@@ -188,7 +214,13 @@ export default function FileUpload({ onReady }) {
             <Suspense>
               {isUploading && <SheetPage key="own" file={file} number={1} />}
               {!isUploading && sample && canPoint && (
-                <SheetPage key="sample" file={sample.file} number={EXAMPLE_PAGE} sources={sample.answers[example].sources} />
+                <SheetPage
+                  key="sample"
+                  file={sample.file}
+                  number={EXAMPLE_PAGE}
+                  sources={sample.answers[example].sources}
+                  onShow={setIsPageShown}
+                />
               )}
             </Suspense>
           </div>

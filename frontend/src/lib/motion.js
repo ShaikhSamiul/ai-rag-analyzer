@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Applies a state update as a view transition, so elements that share a
@@ -67,6 +67,14 @@ export async function findPage(number) {
   if (!page) return null;
   const { top } = page.getBoundingClientRect();
   return top >= page.closest('.passages-body').getBoundingClientRect().top && top < window.innerHeight / 2 ? page : null;
+}
+
+/** The page in the middle of the viewer beside the chat, if that is open. */
+export function pageInView() {
+  const view = document.querySelector('.has-panel .passages-body')?.getBoundingClientRect();
+  if (!view) return undefined;
+  const middle = view.top + view.height / 2;
+  return [...document.querySelectorAll('.pdf-page')].find((page) => page.getBoundingClientRect().bottom > middle);
 }
 
 /** Resolves once a new question has moved into its place. */

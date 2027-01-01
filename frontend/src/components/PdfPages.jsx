@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import PdfPage from './PdfPage';
+import ReadingLines from './ReadingLines';
 import SelectionMenu from './SelectionMenu';
+import { pageInView } from '../lib/motion';
 import { locateCitations } from '../lib/passageMarks';
 import { openPdf } from '../lib/pdf';
 
@@ -15,13 +17,15 @@ import { openPdf } from '../lib/pdf';
  * @param {Function} props.onSelect - Called with a passage's id.
  * @param {Function} props.onAsk - Called with text that was selected on a page, and the question if there already is one.
  * @param {boolean} props.isZoomed - Shows the pages wider than the column.
+ * @param {boolean} props.isSearching - Runs the highlighter over the page in view.
  * @param {Object} props.scrollerRef - The scrolling element around the pages.
  */
-export default function PdfPages({ file, passages, passage, selection, onSelect, onAsk, isZoomed, scrollerRef }) {
+export default function PdfPages({ file, passages, passage, selection, onSelect, onAsk, isZoomed, isSearching, scrollerRef }) {
   const frameRef = useRef(null);
   const [pages, setPages] = useState(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [marks, setMarks] = useState(null);
+  const [searchedPage, setSearchedPage] = useState(null); // The number of the page the highlighter runs over
   const isPlacedRef = useRef(false); // Whether it has scrolled to a passage before
 
   useEffect(() => {
@@ -48,6 +52,16 @@ export default function PdfPages({ file, passages, passage, selection, onSelect,
     return () => { isCurrent = false; };
   }, [pages, passages, passage, selection, scrollerRef]);
 
+  // Not if the answer is there right after the question
+  useEffect(() => {
+    if (!isSearching) return;
+    const timer = setTimeout(() => setSearchedPage(Number(pageInView()?.dataset.page)), 600);
+    return () => {
+      clearTimeout(timer);
+      setSearchedPage(null);
+    };
+  }, [isSearching]);
+
   if (hasFailed) return <p className="passages-empty">These pages can’t be shown. Choose Passages to read the text.</p>;
   if (!pages) return <p className="passages-empty">Opening the PDF…</p>;
 
@@ -64,7 +78,9 @@ export default function PdfPages({ file, passages, passage, selection, onSelect,
                 page={page}
                 marks={passage && marks ? marks.filter((mark) => mark.page === page.number) : []}
                 onSelect={onSelect}
-              />
+              >
+                {page.number === searchedPage && <ReadingLines page={page} isFast />}
+              </PdfPage>
               <p>Page {page.number}</p>
             </li>
           ))}

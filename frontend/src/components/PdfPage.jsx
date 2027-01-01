@@ -35,7 +35,11 @@ export default function PdfPage({ page: { page, number, width, height }, marks =
       const current = drawPage(page, holder.clientWidth);
       drawing = current;
       current.promise
-        .then((elements) => { if (current === drawing) holder.replaceChildren(...elements); })
+        .then((elements) => {
+          if (current !== drawing) return;
+          if (holder.hasChildNodes()) elements[0].style.animation = 'none'; // Sharper than before, so it doesn't fade in again
+          holder.replaceChildren(...elements);
+        })
         .catch((error) => { if (current === drawing) console.error(`Page ${number} could not be drawn:`, error); });
     };
     const observer = new ResizeObserver(() => {

@@ -301,7 +301,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
                         type="button"
                         onClick={(e) => ask({ text, wholeDocument: !questions.includes(text) }, { button: e.currentTarget })}
                       >
-                        {text}
+                        <span>{text}</span>
                       </button>
                     </li>
                   ))}
@@ -379,9 +379,9 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
             autoFocus={isWideScreen()}
           />
           {isAnswering ? (
-            <button type="button" className="button" onClick={() => controllerRef.current?.abort()}>Stop</button>
+            <button type="button" className="button" onClick={() => controllerRef.current?.abort()}><span key="stop" className="swap">Stop</span></button>
           ) : (
-            <button type="submit" className="button" disabled={!input.trim()}>Ask</button>
+            <button type="submit" className="button" disabled={!input.trim()}><span key="ask" className="swap">Ask</span></button>
           )}
         </form>
       </main>
@@ -395,6 +395,7 @@ export default function ChatInterface({ sessionId, pdfName, overview, questions 
           selection={selection}
           onSelect={(passageId) => setSelection({ messageId: shownAnswer.id, passageId })}
           onAsk={askAbout}
+          isSearching={isAnswering && !lastMessage.text && !lastMessage.isReuploading}
           isOpen={isPanelOpen}
           onClose={closePanel}
         />
