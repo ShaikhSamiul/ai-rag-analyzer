@@ -12,24 +12,34 @@ The component tree is structured as follows:
 graph TD
     App[App.jsx<br/>Current session]
     App --> ServerStatusBanner[ServerStatusBanner.jsx<br/>Cold Start Monitor]
-    App --> FileUpload[FileUpload.jsx<br/>Drag & Drop PDF Ingestion]
+    App --> FileUpload[FileUpload.jsx<br/>Start screen]
     App --> ChatInterface[ChatInterface.jsx<br/>Conversation]
-    ChatInterface --> Answer[Answer.jsx<br/>Markdown & citations]
-    ChatInterface --> PassagesPanel[PassagesPanel.jsx<br/>Pages & passages]
+    FileUpload --> SheetPage[SheetPage.jsx<br/>One page with an answer marked]
+    ChatInterface --> Answer[Answer.jsx<br/>Markdown]
     ChatInterface --> QuestionEditor[QuestionEditor.jsx<br/>Edit the last question]
+    ChatInterface --> ExportDialog[ExportDialog.jsx<br/>PDF with highlights, or text]
+    ChatInterface --> PassagesPanel[PassagesPanel.jsx<br/>Pages & passages]
+    Answer --> Citation[Citation.jsx<br/>Number with a preview]
     PassagesPanel --> PdfPages[PdfPages.jsx<br/>PDF with the sentences marked]
+    PdfPages --> SelectionMenu[SelectionMenu.jsx<br/>Ask about selected text]
+    PdfPages --> PdfPage[PdfPage.jsx<br/>Draws a page and its marks]
+    SheetPage --> PdfPage
 ```
 
 ### Component Breakdown
-* **`App.jsx`:** Holds the current PDF (`{ sessionId, name, questions }`) and shows either the upload screen or the chat. Restores both after a reload, and deletes the session when the user changes PDF.
+* **`App.jsx`:** Holds the current PDF (`{ sessionId, name, overview, questions, messages }`) and shows either the start screen or the chat. Restores both after a reload, and deletes the session when the user changes PDF.
 * **`ServerStatusBanner.jsx`:** Pings `GET /wakeup` on page load and shows a notice if the backend takes longer than 3 seconds.
-* **`FileUpload.jsx`:** Drag-and-drop or file picker. Checks type and size (5 MB), then sends the file to `POST /upload` straight away. Can be cancelled. Also offers the sample PDF.
-* **`ChatInterface.jsx`:** Message list, question box, and export, clear and change actions. Streams answers from `POST /chat/stream`, or shows the saved ones for the sample's suggested questions.
-* **`Answer.jsx`:** Renders an answer's markdown and turns a citation such as `[2c]` into a button that opens the PDF at the cited sentence.
+* **`FileUpload.jsx`:** Start screen. Offers three questions about the sample PDF, and a file picker with drag-and-drop for an own one. Checks type and size (5 MB), then sends the file to `POST /upload` straight away. Can be cancelled.
+* **`SheetPage.jsx`:** The page on the start screen. Shows the answer to the question that is pointed at, or a highlighter running over the first page of an own PDF while the server reads it.
+* **`ChatInterface.jsx`:** The overview, the message list, the question box, and export, clear and change actions. Streams answers from `POST /chat/stream`, or shows the saved ones for the sample's suggested questions.
+* **`Answer.jsx`:** Renders an answer's markdown and underlines figures that aren't in the passages it cites.
+* **`Citation.jsx`:** Turns a citation such as `[2c]` into a button that opens the PDF at the cited sentence, and shows that sentence while it is pointed at.
 * **`QuestionEditor.jsx`:** Turns the last question into a box, so it can be corrected and asked again.
-* **`PassagesPanel.jsx`:** Where an answer comes from: the PDF's pages, or the text of each passage. A column on wide screens, a sheet on small ones.
-* **`PdfPages.jsx`:** Draws the pages near the visible area with PDF.js and marks the cited sentences. Loaded on demand, because the viewer is large. `vite.config.js` copies the fonts and decoders it needs to `/pdfjs/`.
-* **`lib/`:** Backend calls, citation parsing, passage marking, the sample PDF, reload storage, markdown export, and motion helpers.
+* **`ExportDialog.jsx`:** Saves a copy of the PDF with the cited sentences highlighted, or the chat as Markdown.
+* **`PassagesPanel.jsx`:** Where an answer comes from: the PDF's pages, or the text of each passage and how it was found. A column on wide screens, a sheet on small ones.
+* **`PdfPages.jsx` and `PdfPage.jsx`:** Draw the pages near the visible area with PDF.js and mark the cited sentences. Loaded on demand, because the viewer is large. `vite.config.js` copies the fonts and decoders it needs to `/pdfjs/`.
+* **`SelectionMenu.jsx`:** Offers to explain the text that is selected on a page, or to ask about it.
+* **`lib/`:** Backend calls, citation parsing, passage marking, the figure check, the sample PDF, reload storage, both exports, text selection, and motion helpers.
 
 Keyboard: `/` or `Ctrl+K` focuses the question box, `Ctrl+B` shows or hides the PDF, and `Escape` returns from a passage to its citation.
 
@@ -68,6 +78,6 @@ All styles are in `App.css`. Colours are tokens at the top of the file, with dar
 
 ### Motion
 * Durations and the single easing curve are tokens (`--ease`, `--quick`, `--move`) in `App.css`.
-* Screen changes use the browser's View Transitions through `withTransition` in `lib/motion.js`. Browsers without it switch instantly.
+* Screen changes use the browser's View Transitions through `withTransition` in `lib/motion.js`. The page on the start screen moves into the viewer, and a clicked question becomes the heading. Browsers without View Transitions switch instantly.
 * `useSmoothText` evens out streamed text, and `useFollowScroll` keeps the latest text in view until the reader scrolls up.
 * With "reduce motion" turned on in the system settings, everything changes instantly.

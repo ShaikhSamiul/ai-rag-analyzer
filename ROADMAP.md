@@ -17,7 +17,7 @@ An inspection of the current implementation reveals the following priority areas
 
 ## 2. Prioritized Roadmap Phases
 
-* **Done:** configurable CORS, upload validation and cleanup, session deletion, cited passages, streaming, the PDF beside the chat, whole-document questions, chats that survive a reload, follow-up questions, markdown rendering, citations of exact sentences, a sample PDF, usage limits, tests on every push, the move to `pypdf`, and general error messages.
+* **Done:** configurable CORS, upload validation and cleanup, session deletion, cited passages, streaming, the PDF beside the chat, whole-document questions, chats that survive a reload, follow-up questions, markdown rendering, citations of exact sentences, a sample PDF, usage limits, tests on every push, the move to `pypdf`, general error messages, an overview of each PDF, a check of the figures in answers, questions about selected text, a PDF export with highlights, and details on how an answer was found.
 * **Next:** several PDFs in one chat, and scanned PDFs.
 * **Later:** containers, and a deep health check.
 

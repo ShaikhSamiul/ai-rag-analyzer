@@ -110,9 +110,12 @@ The frontend will be available at [http://localhost:5173](http://localhost:5173)
 3. Drag & drop a digital PDF (under 5MB). It uploads straight away:
    * Observe backend console logs: `INFO: Created N total chunks. Generating vectors...`
    * Confirm vectors are successfully upserted to Pinecone under the generated session namespace.
+   * The chat opens with an overview of the document, and its citations are marked on the pages.
 4. In the chat interface, enter a query about the document content.
 5. Click a citation number and check the answer against the sentences highlighted on the PDF's page.
-6. Reload the tab. The chat and the PDF should still be there.
+6. Select some text on a page and choose "Explain".
+7. Export the PDF with highlights, and open it in another PDF reader.
+8. Reload the tab. The chat and the PDF should still be there.
 
 > **Note:** Each upload also deletes every session in the Pinecone index that is more than 24 hours old, including from a local backend that shares the production index.
 
@@ -137,6 +140,8 @@ python make_sample.py
 ```
 
 It also asks Gemini the suggested questions again and saves the answers, which takes about two minutes on the free plan. Read them before you commit them. Run it again after changing the sample, the prompts or the models. The sample's source is `docs/sample-handbook.html`, which says how to print it.
+
+The start screen shows page 4 with its answers marked. If that page changes, replace the picture of it, `frontend/src/assets/sample-page.webp` (800 pixels wide, with the first answer marked), and check `EXAMPLE_PAGE` and `EXAMPLES` in `frontend/src/lib/sample.js`. `npm test` fails if an answer isn't on that page.
 
 ---
 

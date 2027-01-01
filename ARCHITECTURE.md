@@ -69,13 +69,13 @@ sequenceDiagram
     API->>Split: RecursiveCharacterTextSplitter(chunk_size=2000, overlap=200)
     Split-->>API: List of Document chunks with their page numbers
     API->>API: Refuse documents over 85,000 characters
-    Note over API: Gemini suggests three questions while the chunks are stored
+    Note over API: Gemini writes an overview and three questions while the chunks are stored
     API->>Embed: Embed document chunk text batches
     Embed-->>API: Vector arrays (3072 dimensions)
-    API->>Pine: PineconeVectorStore.from_documents(namespace=session_id)
+    API->>Pine: PineconeVectorStore.add_documents (namespace=session_id)
     Pine-->>API: Indexing confirmed
     API->>FS: Clean up temp file (os.remove)
-    API-->>UI: 200 OK { message, filename, total_chunks, questions }
+    API-->>UI: 200 OK { message, filename, total_chunks, overview, questions }
     API->>Pine: Delete sessions older than 24 hours (in the background)
     UI->>User: Open the conversation
 ```
@@ -86,6 +86,7 @@ sequenceDiagram
 * **Embedding Model:** `models/gemini-embedding-001` generates 3072-dimensional dense vector embeddings.
 * **Document Limit (`85000` chars, about 30 pages):** Gemini's free plan embeds 30,000 tokens a minute, so a longer document could never be stored in one go.
 * **Storage Target:** Pinecone index (`PINECONE_INDEX_NAME`), partitioned by `namespace=session_id` (3072-dim, Cosine metric).
+* **Overview:** `introduce_document` sends the whole text to Gemini in one call, which returns a sentence about the document, up to five main facts, and three questions worth asking. It has the form of an answer, with the same sentence tags, so its citations work like all others. It runs while the chunks are stored, so it adds little to the wait. If it fails, the chat opens without it.
 
 ---
 
@@ -106,17 +107,24 @@ sequenceDiagram
     UI->>UI: Optimistic UI update (render user message bubble)
     UI->>API: POST /chat/stream { question, session_id, history, whole_document }
     opt whole_document not set
-        API->>LLM: Rewrite as a standalone question, or recognise it as about the whole document
+        par
+            API->>LLM: Rewrite as a standalone question, or recognise it as about the whole document
+        and
+            API->>Pine: similarity_search_with_score(the question as asked, k=8)
+        end
     end
-    API->>Pine: similarity_search(k=8, or 100 for whole-document questions)
-    Pine-->>API: Matching Document chunks
+    opt Question rewritten, or about the whole document
+        API->>Pine: similarity_search_with_score(k=8, or 100 for the whole document)
+    end
+    Pine-->>API: Matching Document chunks and their similarity
     API->>API: Split the chunks into sentences and tag each one ([1a], [1b], [2a], ...)
     API->>LLM: PromptTemplate(Tagged sentences + History + Question)
     loop While generating
         LLM-->>API: Text
         API-->>UI: {"delta": "..."}
     end
-    API-->>UI: {"sources": [cited passages with their cited sentences], "follow_ups": [...]} then [DONE]
+    API-->>UI: {"sources": [cited passages with their cited sentences], "follow_ups": [...], "search": {...}} then [DONE]
+    UI->>UI: Look for the answer's figures in the cited passages
     UI->>User: Show the answer beside the PDF page it cites, with the cited sentences highlighted
 ```
 
@@ -124,10 +132,23 @@ sequenceDiagram
 1. `label_sentences` splits a chunk into sentences, list items, table rows and headings when a question is asked, so nothing extra is stored.
 2. `format_docs` writes one per line, each with its tag. Neighbouring chunks overlap, and a sentence that appeared before is left out so the model can't cite it twice.
 3. The model cites tags, such as `[2c]`. `parse_answer` returns the text and pages of those sentences. The interface shows only the passage number.
-4. The browser looks for the sentences in the text of the page (`passageMarks.js`) and draws the highlighter over them. If it can't find them, it marks the whole passage.
+4. The browser looks for the sentences in the text of the page (`passageMarks.js`) and draws the highlighter over them. All sentences that an answer cites are marked, and those of the citation that was opened stand out. If it can't find them, it marks the whole passage.
+5. The same positions are used to export the PDF (`highlightPdf.js`). The browser adds the highlights to a copy of the file as normal PDF annotations, with the questions and answers as their comments.
+
+### Checking the figures
+A model can copy a number wrongly or work one out itself, and a reader wouldn't notice. When an answer is complete, `checkFigures.js` looks for each of its numbers and dates in the passages it cites, in the question, and in what was cited before. It is a plain comparison in the browser without AI:
+
+* Numbers match however they are written: 1,200 and 1.200, 62 and sixty-two, 800 million and $800M.
+* A number with a unit must have the same unit, so two months doesn't match two weeks. Dates are compared as a whole.
+* Figures that aren't found are underlined, with a note to check them. In the overview, a fact with such a figure is left out.
+
+It can't tell whether a figure that is found was used for the right thing. That is what the highlighted sentences are for.
+
+### Showing how an answer was found
+`retrieve_passages` also returns how it searched: the question it looked up, the pages and similarity of every passage it found, and the time that took. The Passages view shows this under "How this answer was found", with the result of the figure check.
 
 ### Prompt Engineering Template
-See `stream_answer` in `backend/main.py`. The prompt asks for answers based only on the passages, a citation such as `[2c]` after each statement, and two follow-up questions after a `---FOLLOW_UPS---` marker, which the backend strips before sending text to the client.
+See `stream_answer` in `backend/main.py`. The prompt asks for answers based only on the passages, a citation such as `[2c]` after each statement, and two follow-up questions after a `---FOLLOW_UPS---` marker, which the backend strips before sending text to the client. The follow-ups are questions that the passages answer and the chat hasn't.
 
 ---
 
@@ -160,7 +181,8 @@ Render's free compute tier enters a dormant state after 15 minutes of inbound in
 
 ### The sample PDF
 Visitors can open a made-up staff handbook instead of uploading a PDF, even while the server is starting:
-* The PDF is served with the frontend, and the model's answers to eight questions are saved in `frontend/src/lib/sample.json`. They need no server, and "Ask it live" asks the same question again.
+* The PDF is served with the frontend, and its overview and the model's answers to ten questions are saved in `frontend/src/lib/sample.json`. They need no server, and "Ask it live" asks the same question again.
+* The start screen offers three of these questions, and marks the answer to each on a page of the PDF. A picture of the page (`sample-page.webp`) is shown until the PDF viewer has loaded.
 * Other questions go to the server. Its text is stored for good in the namespace `session-sample`. Uploads and deletions only accept ids with a creation time, so nobody can change it.
 * `backend/make_sample.py` stores the text and writes the answers.
 
@@ -173,7 +195,7 @@ Visitors can open a made-up staff handbook instead of uploading a PDF, even whil
    * *Tradeoff:* No user management or database, but a page can't tell a reload from a closed tab, so a closed tab's vectors stay for up to a day, or longer if nobody uploads.
 2. **Conversation memory:**
    * *Current:* The browser sends the last 6 messages with each question. Before retrieval, a model call rewrites follow-ups as standalone questions and recognises whole-document ones.
-   * *Tradeoff:* The server stays stateless, at the cost of one extra model call per question (about 0.8 seconds).
+   * *Tradeoff:* The server stays stateless, at the cost of one extra model call per question (about 0.8 seconds). The original question is looked up in the meantime, because most aren't rewritten.
 3. **Whole-document questions:**
    * *Current:* Questions about the whole document (such as "summarize this") read all of its chunks in document order. Others use the 8 best matches.
    * *Tradeoff:* This works because documents are limited to 85,000 characters. At most 100 chunks are read, so a much higher limit needs a higher `WHOLE_DOCUMENT_PASSAGES` too.

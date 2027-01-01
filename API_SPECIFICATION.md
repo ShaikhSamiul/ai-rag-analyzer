@@ -49,10 +49,15 @@ Uploads a PDF, extracts text content, splits it into semantic chunks, generates 
     "message": "File successfully uploaded and processed.",
     "filename": "sample_document.pdf",
     "total_chunks": 14,
-    "questions": ["When does the lease end?", "What is the monthly rent?", "Who pays for repairs?"]
+    "overview": {
+      "text": "A lease for a flat [1a]\n\n- **Ends:** 31 March 2031 [1b]",
+      "sources": [{ "id": 1, "content": "...", "sentences": { "a": "...", "b": "..." }, "pages": [1] }]
+    },
+    "questions": ["Who pays for repairs?", "Are pets allowed?", "When is the deposit returned?"]
   }
   ```
-  `questions` holds up to three questions suggested for this document. It is empty if they couldn't be written.
+  * `overview` says what the document is, with up to five of its main facts. Its `text` and `sources` have the same form as an answer and its sources in [`/chat`](#32-conversational-retrieval-chat). It is `null` if it couldn't be written.
+  * `questions` holds up to three questions suggested for this document. It is empty if they couldn't be written.
 
 * **`400 Bad Request` — Not a PDF, or one that can't be read: a scan, a damaged file, or one that needs a password**
   ```json
@@ -136,7 +141,13 @@ Retrieves the 8 most relevant text chunks from the session's vector namespace (u
         "metadata": { "start_index": 1800, "page": 1, "end_page": 2, "page_breaks": ["640"] }
       }
     ],
-    "follow_ups": ["Can the agreement be renewed?", "What notice is required?"]
+    "follow_ups": ["Can the agreement be renewed?", "What notice is required?"],
+    "search": {
+      "query": "When does the agreement end?",
+      "whole_document": false,
+      "passages": [{ "id": 1, "page": 1, "end_page": 1, "score": 0.71 }, { "id": 2, "page": 1, "end_page": 2, "score": 0.69 }],
+      "seconds": 0.9
+    }
   }
   ```
   In a citation such as `[2c]` or `[1a, 2c]`, the number is a passage and the letters are sentences in it. `sources` holds only the passages the answer cites:
@@ -144,6 +155,8 @@ Retrieves the 8 most relevant text chunks from the session's vector namespace (u
   * `id` is the passage's number.
   * `sentences` has the text of the cited sentences by their letters. It is empty if the answer cites the whole passage, as in `[2]`.
   * `pages` are the pages with the cited sentences, counted from 1. `page` and `end_page` are the ones the whole passage starts and ends on.
+
+  `search` tells how the passages were found: the question that was looked up, which may be rewritten, whether the whole document was read, every passage that was found with its similarity to the question (`score`), and the time it took.
 
 * **`404 Not Found` — No document stored for this session**
 
@@ -199,7 +212,7 @@ Same request body and errors as `POST /chat`, but the answer is sent while it is
 
   data: {"delta": "on December 31, 2026 [2c]."}
 
-  data: {"sources": [{"id": 2, "content": "...", "sentences": {"c": "..."}, "pages": [2], "metadata": {}}], "follow_ups": ["..."]}
+  data: {"sources": [{"id": 2, "content": "...", "sentences": {"c": "..."}, "pages": [2], "metadata": {}}], "follow_ups": ["..."], "search": {"query": "...", "whole_document": false, "passages": [], "seconds": 0.9}}
 
   data: [DONE]
   ```
