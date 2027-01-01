@@ -336,7 +336,7 @@ def stream_answer(request: ChatRequest, docs: list) -> Iterator[str]:
         
         Every line of the passages starts with its tag, like [1a] or [2c]. Cite your facts immediately after key statements, using the tags of the lines that state them, like [2c] or [1a, 2c]. Cite only lines that contain the fact itself.
         
-        At the very end of your response, provide exactly two concise, relevant follow-up questions that the user might want to explore next based on this document context. Format them strictly like this:
+        At the very end of your response, provide exactly two concise follow-up questions that the user might want to explore next. The passages answer them, but your answer and the conversation so far don't. Format them strictly like this:
         ---FOLLOW_UPS---
         - [First follow-up question]
         - [Second follow-up question]
