@@ -84,6 +84,7 @@ All styles are in `App.css`. Colours are tokens at the top of the file, with dar
 * When the app opens, the start screen marks the answers to its three questions in turn. Pointing at a question stops that.
 * Durations and the single easing curve are tokens (`--ease`, `--quick`, `--move`) in `App.css`.
 * Screen changes use the browser's View Transitions through `withTransition` in `lib/motion.js`. The page on the start screen moves into the viewer, and a clicked question becomes the heading. Browsers without View Transitions switch instantly.
+* The selectable text of a PDF page is added after a View Transition has ended (`transitionEnded`). PDF.js measures text in the page the first time, and doing that during a transition crashes Safari.
 * The background of the passage tabs moves with CSS anchor positioning, and the search details unfold with `interpolate-size`. Other browsers show both without movement.
 * `useSmoothText` evens out streamed text, and `useFollowScroll` keeps the latest text in view until the reader scrolls up.
 * With "reduce motion" turned on in the system settings, everything changes instantly.

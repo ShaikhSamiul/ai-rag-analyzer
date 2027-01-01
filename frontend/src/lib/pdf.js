@@ -1,5 +1,6 @@
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { transitionEnded } from './motion';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -44,7 +45,7 @@ export async function openCopy(file) {
 /**
  * Draws a page, with its text on top so it can be selected.
  *
- * @returns {{promise: Promise<Element[]>, cancel: Function}} Resolves to the elements to show.
+ * @returns {{promise: Promise<Element[]>, cancel: Function}} Resolves to the elements to show. The text may follow later.
  */
 export function drawPage(page, width) {
   const scale = width / page.getViewport({ scale: 1 }).width;
@@ -59,16 +60,23 @@ export function drawPage(page, width) {
   const text = document.createElement('div');
   text.className = 'pdf-text';
   text.style.setProperty('--total-scale-factor', scale);
-  const textLayer = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport });
+  let textLayer = null;
+  let isCancelled = false;
+  const addText = async () => {
+    await transitionEnded(); // Safari crashes when PDF.js measures the text during a view transition
+    if (isCancelled) return;
+    textLayer = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport });
+    await textLayer.render();
+    text.append(Object.assign(document.createElement('div'), { className: 'pdf-text-end' })); // For keepSelectionSteady
+  };
+  addText().catch((error) => { if (!isCancelled) console.error('The text of a page could not be added:', error); });
 
   return {
-    promise: Promise.all([drawing.promise, textLayer.render()]).then(() => {
-      text.append(Object.assign(document.createElement('div'), { className: 'pdf-text-end' })); // For keepSelectionSteady
-      return [canvas, text];
-    }),
+    promise: drawing.promise.then(() => [canvas, text]),
     cancel: () => {
+      isCancelled = true;
       drawing.cancel();
-      textLayer.cancel();
+      textLayer?.cancel();
     },
   };
 }

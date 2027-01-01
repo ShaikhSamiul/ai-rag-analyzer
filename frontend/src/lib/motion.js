@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom';
 
 export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+let running = null; // Resolves when the last view transition ends
+
 /**
  * Applies a state update as a view transition, so elements that share a
  * view-transition-name (see App.css) move from their old place to their new one.
@@ -34,6 +36,7 @@ export async function withTransition(update, from, toSelector, findSheet) {
     name(await findSheet?.(), 'sheet');
   });
   transition.ready.catch(() => {}); // The browser skips the animation when the tab is hidden
+  running = transition.finished.catch(() => {});
 
   // The browser ignores clicks on whatever is animating, so finish early and pass the click on
   const passClick = (event) => {
@@ -51,6 +54,14 @@ export async function withTransition(update, from, toSelector, findSheet) {
     for (const element of named) element.style.viewTransitionName = '';
   });
   await transition.updateCallbackDone;
+}
+
+/** Resolves once no view transition is running. */
+export async function transitionEnded() {
+  for (let last = null; last !== running;) {
+    last = running;
+    await last;
+  }
 }
 
 /**
