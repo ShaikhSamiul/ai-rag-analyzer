@@ -335,6 +335,11 @@ mark {
   view-transition-name: sheet;
 }
 
+/* A blank sheet until the page is there, so the text above it doesn't jump on a phone */
+.sheet:not(:has(img, .pdf-paper)) {
+  aspect-ratio: 210 / 297;
+}
+
 /* A sheet of paper that is slid onto the desk */
 .sheet.is-arriving {
   animation: arrive 1s var(--ease);
